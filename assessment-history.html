@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assessment history | DRISHTI</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="assessment-history" data-crumb="Assessment history">
+  <div class="app">
+
+    <!-- Sidebar (loaded from js/layout.js) -->
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <!-- Main Area -->
+    <div class="main">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="content">
+
+        <div class="page-header">
+          <div>
+            <div class="eyebrow">Your workspace records</div>
+            <h1>Assessment history</h1>
+            <p>Find, revisit and download your organisation's assessments.</p>
+          </div>
+          <a href="new-assessment.html" class="btn btn-primary">New assessment</a>
+        </div>
+
+        <!-- Search and Filters -->
+        <section class="card mb-md">
+          <form class="filter-bar mb-0" id="history-filter-form">
+            <div>
+              <label for="q">Search assessments</label>
+              <input type="text" id="q" name="q" placeholder="Search by name or assessment ID">
+            </div>
+            <div>
+              <label for="st">Status</label>
+              <select id="st" name="status">
+                <option value="all">All statuses</option>
+                <option value="Addressed">Addressed</option>
+                <option value="Partially Addressed">Partially Addressed</option>
+                <option value="Requires Manual Review">Requires Manual Review</option>
+                <option value="Not Identified">Not Identified</option>
+              </select>
+            </div>
+            <div>
+              <label for="fw">Framework</label>
+              <select id="fw" name="framework">
+                <option value="all">All frameworks</option>
+                <option value="GDPR">GDPR</option>
+                <option value="DPDP Act">DPDP Act</option>
+              </select>
+            </div>
+            <div>
+              <label for="dt">Date</label>
+              <select id="dt" name="date_range">
+                <option value="90d">Last 90 days</option>
+                <option value="30d">Last 30 days</option>
+                <option value="1y">This year</option>
+              </select>
+            </div>
+          </form>
+        </section>
+
+        <p class="small muted mb-sm">24 assessments &nbsp;&middot;&nbsp; Showing 1&ndash;8 of 24</p>
+
+        <!-- Assessments Table -->
+        <section class="card">
+          <table class="table">
+            <thead>
+              <tr><th>Assessment / reference</th><th>Date / owner</th><th>Status</th><th>Coverage</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Privacy Policy v3.2</strong><small>DR-2026-024 &middot; GDPR, DPDP Act</small></td>
+                <td>02 Dec 2026<br><small>Ananya Sharma</small></td>
+                <td><span class="badge badge-partial">Partially Addressed</span></td>
+                <td class="coverage">77%</td>
+                <td><a href="assessment-report.html?id=DR-2026-024">View &rarr;</a><a href="#" class="pdf-link">PDF &darr;</a></td>
+              </tr>
+              <tr>
+                <td><strong>Vendor DPA &mdash; CloudSync</strong><small>DR-2026-023 &middot; GDPR</small></td>
+                <td>01 Dec 2026<br><small>Rohan Mehta</small></td>
+                <td><span class="badge badge-manual">Requires Manual Review</span></td>
+                <td class="coverage">68%</td>
+                <td><a href="assessment-report.html?id=DR-2026-023">View &rarr;</a><a href="#" class="pdf-link">PDF &darr;</a></td>
+              </tr>
+              <tr>
+                <td><strong>Employee Privacy Notice</strong><small>DR-2026-022 &middot; DPDP Act</small></td>
+                <td>28 Nov 2026<br><small>Ananya Sharma</small></td>
+                <td><span class="badge badge-addressed">Addressed</span></td>
+                <td class="coverage">94%</td>
+                <td><a href="assessment-report.html?id=DR-2026-022">View &rarr;</a><a href="#" class="pdf-link">PDF &darr;</a></td>
+              </tr>
+              <tr>
+                <td><strong>Cookie Policy</strong><small>DR-2026-021 &middot; GDPR</small></td>
+                <td>24 Nov 2026<br><small>Priya Nair</small></td>
+                <td><span class="badge badge-missing">Not Identified</span></td>
+                <td class="coverage">42%</td>
+                <td><a href="assessment-report.html?id=DR-2026-021">View &rarr;</a><a href="#" class="pdf-link">PDF &darr;</a></td>
+              </tr>
+              <tr>
+                <td><strong>Customer Terms v2.1</strong><small>DR-2026-020 &middot; GDPR, DPDP Act</small></td>
+                <td>22 Nov 2026<br><small>Rohan Mehta</small></td>
+                <td><span class="badge badge-partial">Partially Addressed</span></td>
+                <td class="coverage">73%</td>
+                <td><a href="assessment-report.html?id=DR-2026-020">View &rarr;</a><a href="#" class="pdf-link">PDF &darr;</a></td>
+              </tr>
+              <tr>
+                <td><strong>Data Retention Policy</strong><small>DR-2026-019 &middot; DPDP Act</small></td>
+                <td>18 Nov 2026<br><small>Ananya Sharma</small></td>
+                <td><span class="badge badge-manual">Requires Manual Review</span></td>
+                <td class="coverage">61%</td>
+                <td><a href="assessment-report.html?id=DR-2026-019">View &rarr;</a><a href="#" class="pdf-link">PDF &darr;</a></td>
+              </tr>
+              <tr>
+                <td><strong>Supplier Privacy Notice</strong><small>DR-2026-018 &middot; GDPR</small></td>
+                <td>15 Nov 2026<br><small>Priya Nair</small></td>
+                <td><span class="badge badge-addressed">Addressed</span></td>
+                <td class="coverage">92%</td>
+                <td><a href="assessment-report.html?id=DR-2026-018">View &rarr;</a><a href="#" class="pdf-link">PDF &darr;</a></td>
+              </tr>
+              <tr>
+                <td><strong>Mobile App Privacy Policy</strong><small>DR-2026-017 &middot; GDPR, DPDP Act</small></td>
+                <td>11 Nov 2026<br><small>Rohan Mehta</small></td>
+                <td><span class="badge badge-partial">Partially Addressed</span></td>
+                <td class="coverage">71%</td>
+                <td><a href="assessment-report.html?id=DR-2026-017">View &rarr;</a><a href="#" class="pdf-link">PDF &darr;</a></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="table-footer">
+            <span>8 of 24 assessments</span>
+            <span><a href="#">&larr; Previous</a> <b>1</b> <a href="#">2</a> <a href="#">3</a> <a href="#">Next &rarr;</a></span>
+          </div>
+        </section>
+
+        <div class="notice mt-lg">
+          Reports reflect the document version and framework scope at the time of assessment.
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

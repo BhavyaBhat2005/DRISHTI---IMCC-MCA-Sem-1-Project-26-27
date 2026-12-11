@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Suggestions | DRISHTI</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="ai-suggestions" data-crumb="AI Suggestions">
+  <div class="app">
+
+    <!-- Sidebar (loaded from js/layout.js) -->
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <!-- Main Area -->
+    <div class="main">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="content">
+
+        <div class="page-header">
+          <div>
+            <div class="eyebrow">AI-assisted guidance</div>
+            <h1>AI Suggestions</h1>
+            <p>Explore the evidence behind your assessment. Decide your next step.</p>
+          </div>
+          <a href="assessment-report.html" class="btn">View assessment report</a>
+        </div>
+
+        <div class="notice mb-lg">
+          AI recommendations are not professional legal advice. Verify all interpretations with a qualified advisor.
+        </div>
+
+        <div class="grid-2">
+          <!-- Left Column: Chat Card -->
+          <section class="card">
+            <h3>Privacy Policy v3.2</h3>
+            <p class="small muted">DR-2026-024 &middot; GDPR + DPDP Act &middot; 18 source pages</p>
+
+            <div class="chips-row">
+              <button type="button" class="chip-btn" data-prompt="Explain retention gaps">Explain retention gaps</button>
+              <button type="button" class="chip-btn" data-prompt="Show missing rights">Show missing rights</button>
+              <button type="button" class="chip-btn" data-prompt="Prioritise next steps">Prioritise next steps</button>
+            </div>
+
+            <div class="chat-user">
+              <small>You &middot; 10:42 AM</small>
+              <p>What should I improve in our retention policy?</p>
+            </div>
+
+            <div class="chat-ai">
+              <div class="eyebrow eyebrow-muted">DRISHTI AI &middot; Evidence-linked response</div>
+              <h3>Your retention statement needs more specificity.</h3>
+              <p>The policy explains why data is collected, but does not define how long each category is kept or how deletion is triggered.</p>
+
+              <div class="quote">
+                <span class="quote-text">&ldquo;We retain personal information for as long as necessary to provide our services.&rdquo;</span>
+                <small>[1] Privacy_Policy_v3.2.pdf &middot; Page 12 &middot; Section 8</small>
+              </div>
+
+              <h4>1. Define category-specific retention periods</h4>
+              <p>Document a retention schedule for account, billing and support data. State a period or a clear criterion for each category.</p>
+              <h4>2. Clarify erasure and exceptions</h4>
+              <p>Explain how data is erased after the purpose ends, including legal retention exceptions and backup handling.</p>
+
+              <p class="references">References: GDPR Art. 5(1)(e), Art. 13(2)(a) &middot; DPDP Act, Section 8(7)</p>
+
+              <div class="notice notice-warning">
+                <strong>Requires professional interpretation</strong>
+                Applicable retention duties depend on your processing purposes and sector-specific obligations. A legal advisor should validate the schedule.
+              </div>
+
+              <div class="button-row mt-md">
+                <a href="assessment-report.html" class="btn">Open finding</a>
+                <a href="legal-consultation.html" class="btn">Consult a legal advisor</a>
+              </div>
+            </div>
+
+            <form class="chat-input" id="ai-chat-form">
+              <textarea id="ai-question-input" name="question" placeholder="Ask about this assessment..."></textarea>
+              <button type="submit" class="btn btn-primary">Send &uarr;</button>
+            </form>
+            <p class="hint">Responses may be incomplete or inaccurate. Review linked sources before acting.</p>
+          </section>
+
+          <!-- Right Column: Evidence and References -->
+          <div class="stack">
+            <section class="card side-card">
+              <h2 class="mb-sm">Evidence &amp; context</h2>
+              <div class="eyebrow eyebrow-muted">Current finding</div>
+              <h3 class="mt-xs mb-xs">RET-04 &middot; Retention periods</h3>
+              <span class="badge badge-partial">Partially Addressed</span>
+              <div class="kv mt-md"><small>Source document</small><b>Privacy_Policy_v3.2.pdf</b></div>
+              <div class="kv"><small>Page 12 &middot; Section 8 &middot; Retention</small></div>
+              <a href="assessment-report.html" class="btn">View source evidence</a>
+            </section>
+
+            <section class="card side-card">
+              <h2 class="mb-sm">Regulatory references</h2>
+              <div class="kv"><b>GDPR &middot; Article 5(1)(e)</b><small>Storage limitation principle</small></div>
+              <div class="kv"><b>GDPR &middot; Article 13(2)(a)</b><small>Retention periods or criteria</small></div>
+              <div class="kv"><b>DPDP Act &middot; Section 8(7)</b><small>Erasure when purpose is no longer served, subject to applicable law</small></div>
+            </section>
+
+            <section class="card side-card">
+              <h2 class="mb-xs">Need legal certainty?</h2>
+              <p>AI helps identify what to review. An independent advisor can interpret what applies to your organisation.</p>
+              <a href="legal-consultation.html" class="btn">Browse advisors</a>
+            </section>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

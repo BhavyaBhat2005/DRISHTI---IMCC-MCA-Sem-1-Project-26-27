@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile &amp; Settings | DRISHTI</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="profile-settings" data-crumb="Profile &amp; Settings">
+  <div class="app">
+
+    <!-- Sidebar  -->
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <!-- Main Area -->
+    <div class="main">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="content">
+
+        <div class="page-header">
+          <div>
+            <div class="eyebrow">Workspace preferences</div>
+            <h1>Profile &amp; Settings</h1>
+            <p>Manage your details, organisation and workspace preferences.</p>
+          </div>
+          <a href="home.html" class="btn btn-primary">Back to Home</a>
+        </div>
+
+        <!-- Settings Form -->
+        <form class="grid-2" id="profile-settings-form">
+
+          <!-- Left Column: Personal and Organisation Details -->
+          <div>
+            <div class="stack">
+              <section class="card">
+                <h2>Personal details</h2>
+                <p class="card-note">Your name appears on assessments and consultation requests.</p>
+                <div class="form-row">
+                  <div class="field">
+                    <label for="fn">First name</label>
+                    <input type="text" id="fn" name="first_name" value="Ananya" required>
+                  </div>
+                  <div class="field">
+                    <label for="ln">Last name</label>
+                    <input type="text" id="ln" name="last_name" value="Sharma" required>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="em">Work email</label>
+                  <input type="email" id="em" name="email" value="ananya.sharma@northstar.example" required>
+                </div>
+                <div class="field">
+                  <label for="role">Role</label>
+                  <input type="text" id="role" name="role" value="Privacy &amp; Compliance Lead">
+                </div>
+              </section>
+
+              <section class="card">
+                <h2 class="mb-md">Organisation</h2>
+                <div class="field">
+                  <label for="org">Organisation name</label>
+                  <input type="text" id="org" name="organisation_name" value="Northstar Technologies Pvt. Ltd.">
+                </div>
+                <div class="form-row">
+                  <div class="field">
+                    <label for="ind">Industry</label>
+                    <select id="ind" name="industry">
+                      <option value="Technology & SaaS">Technology &amp; SaaS</option>
+                      <option value="Healthcare">Healthcare</option>
+                      <option value="Finance">Finance</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="cty">Country</label>
+                    <select id="cty" name="country">
+                      <option value="India">India</option>
+                      <option value="United Kingdom">United Kingdom</option>
+                      <option value="Germany">Germany</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="web">Website</label>
+                  <input type="url" id="web" name="website" value="https://northstar.example">
+                </div>
+                <div class="settings-note">
+                  <strong>Document retention</strong>
+                  Uploaded sources are retained for 90 days. Assessment reports remain available until deleted by your team.
+                </div>
+              </section>
+            </div>
+
+            <div class="save-row">
+              <button type="submit" class="btn btn-primary">Save changes</button>
+              <a href="home.html" class="btn">Cancel</a>
+              <span>Changes apply to this workspace only.</span>
+            </div>
+          </div>
+
+          <!-- Right Column: Security and Notifications -->
+          <div class="stack">
+            <section class="card side-card">
+              <h2 class="mb-sm">Security</h2>
+              <p class="mb-0">Password</p>
+              <p class="text-navy mb-sm">Last changed 18 Nov 2026</p>
+              <button type="button" class="btn">Change password</button>
+              <div class="notice notice-success mt-md mb-sm">&#10003; Two-factor authentication enabled</div>
+              <p class="small muted mb-0">Authenticator app &middot; Last sign-in today, 09:14 IST</p>
+            </section>
+
+            <section class="card">
+              <h2 class="mb-md">Notifications</h2>
+              <label class="check">
+                <input type="checkbox" name="notify_assessment_completed" checked>
+                <span><strong>Assessment completed</strong><small>Email me when a report is ready.</small></span>
+              </label>
+              <label class="check">
+                <input type="checkbox" name="notify_manual_review" checked>
+                <span><strong>Manual review reminders</strong><small>A weekly digest of pending checks.</small></span>
+              </label>
+              <label class="check">
+                <input type="checkbox" name="notify_consultations" checked>
+                <span><strong>Consultation updates</strong><small>Bookings, notes and advisor replies.</small></span>
+              </label>
+              <label class="check">
+                <input type="checkbox" name="notify_announcements">
+                <span><strong>Product announcements</strong><small>Optional feature and platform news.</small></span>
+              </label>
+            </section>
+          </div>
+        </form>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
