@@ -1,0 +1,309 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>DRISHTI - Your Privacy Workspace</title>
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+    <!-- Navigation Bar -->
+    <nav class="navbar">
+
+        <div class="logo">
+            <h2>DRISHTI</h2>
+        </div>
+
+        <div class="nav-links">
+            <a href="#platform">Platform</a>
+            <a href="#about">About</a>
+            <a href="#contact">Contact</a>
+            <button class="nav-login" onclick="showLogin()">Log in</button>
+            <button class="nav-start" onclick="showSignup()">Start an assessment</button>
+        </div>
+
+    </nav>
+
+
+    <!-- Main Section -->
+    <main class="main-container">
+
+        <!-- Left Introduction Section -->
+        <section class="intro-section" id="about">
+
+            <span class="intro-label">YOUR PRIVACY WORKSPACE</span>
+
+            <h1>
+                Start with evidence.<br>
+                Build with confidence.
+            </h1>
+
+            <p class="intro-description">
+                Bring your policies, assessments and expert conversations
+                into one focused workspace.
+            </p>
+
+
+            <div class="feature">
+
+                <h3>Evidence you can trace</h3>
+
+                <p>
+                    Review findings alongside source clauses and
+                    regulatory references.
+                </p>
+
+            </div>
+
+
+            <div class="feature">
+
+                <h3>A consistent assessment language</h3>
+
+                <p>
+                    Addressed, Partially Addressed, Not Identified
+                    and Requires Manual Review.
+                </p>
+
+            </div>
+
+
+            <div class="feature">
+
+                <h3>Clear boundaries. Better decisions.</h3>
+
+                <p>
+                    AI-assisted recommendations remain separate
+                    from professional legal advice.
+                </p>
+
+            </div>
+
+
+            <div class="privacy-box">
+
+                <h4>Private by design</h4>
+
+                <p>
+                    Workspace access controls, encrypted storage
+                    and configurable document retention.
+                </p>
+
+            </div>
+
+        </section>
+
+
+        <!-- Right Authentication Section -->
+        <section class="auth-section" id="platform">
+
+            <!-- Signup and Login Tabs -->
+            <div class="auth-tabs">
+
+                <button id="signup-tab" class="active" onclick="showSignup()">
+                    Sign up
+                </button>
+
+                <button id="login-tab" onclick="showLogin()">
+                    Log in
+                </button>
+
+            </div>
+
+
+            <!-- Signup Form -->
+            <div id="signup-form">
+
+                <h2>Create your workspace</h2>
+
+                <p class="form-description">
+                    Use your work email to get started.
+                </p>
+
+
+                <form id="signup">
+
+                    <label for="full-name">Full name</label>
+
+                    <input
+                        type="text"
+                        id="full-name"
+                        placeholder="Enter your full name"
+                        required
+                    >
+
+
+                    <div class="form-row">
+
+                        <div class="form-group">
+
+                            <label for="organisation">Organisation</label>
+
+                            <input
+                                type="text"
+                                id="organisation"
+                                placeholder="Organisation name"
+                                required
+                            >
+
+                        </div>
+
+
+                        <div class="form-group">
+
+                            <label for="industry">Industry</label>
+
+                            <select id="industry" required>
+
+                                <option value="">Select Industry</option>
+                                <option value="E-commerce">E-commerce</option>
+                                <option value="FinTech">FinTech</option>
+                                <option value="EdTech">EdTech</option>
+                                <option value="SaaS">SaaS</option>
+                                <option value="Other">Other</option>
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+
+                    <label for="signup-email">Work email</label>
+
+                    <input
+                        type="email"
+                        id="signup-email"
+                        placeholder="Enter your work email"
+                        required
+                    >
+
+
+                    <label for="signup-password">Password</label>
+
+                    <input
+                        type="password"
+                        id="signup-password"
+                        placeholder="Create a password"
+                        minlength="8"
+                        required
+                    >
+
+                    <small class="password-hint">
+                        Use at least 8 characters.
+                    </small>
+
+
+                    <div class="terms">
+
+                        <input type="checkbox" id="terms" required>
+
+                        <label for="terms">
+                            I agree to the Terms & Conditions and Privacy Policy.
+                        </label>
+
+                    </div>
+
+
+                    <button type="submit" class="submit-button">
+                        Create workspace →
+                    </button>
+
+                </form>
+
+            </div>
+
+
+            <!-- Login Form -->
+            <div id="login-form" style="display: none;">
+
+                <h2>Welcome back</h2>
+
+                <p class="form-description">
+                    Log in to your DRISHTI workspace.
+                </p>
+
+
+                <form id="login">
+
+                    <label for="login-email">Work email</label>
+
+                    <input
+                        type="email"
+                        id="login-email"
+                        placeholder="Enter your work email"
+                        required
+                    >
+
+
+                    <label for="login-password">Password</label>
+
+                    <input
+                        type="password"
+                        id="login-password"
+                        placeholder="Enter your password"
+                        required
+                    >
+
+
+                    <div class="terms">
+
+                        <input type="checkbox" id="remember">
+
+                        <label for="remember">
+                            Remember me
+                        </label>
+
+                    </div>
+
+
+                    <button type="submit" class="submit-button">
+                        Log in →
+                    </button>
+
+                </form>
+
+                <p class="forgot-password">
+                    Forgot password?
+                </p>
+
+            </div>
+
+
+            <p class="security-note">
+                Secure access for your organisation. Your documents
+                are not used to train shared AI models.
+            </p>
+
+        </section>
+
+    </main>
+
+
+    <!-- Footer -->
+    <footer>
+
+        <p>© 2026 DRISHTI · Designed for responsible assessment</p>
+
+        <div>
+            <a href="#contact">Terms & Privacy</a>
+            <a href="#contact">Contact support</a>
+        </div>
+
+    </footer>
+
+
+    <!-- JavaScript Files -->
+    <script src="js/main.js"></script>
+    <script src="js/signup.js"></script>
+    <script src="js/login.js"></script>
+
+</body>
+
+</html>
