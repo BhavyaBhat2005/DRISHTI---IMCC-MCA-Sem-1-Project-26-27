@@ -14,6 +14,17 @@ const WORKSPACE_BOTTOM_LINKS = [
   { id: "contact", href: "contact.html", icon: "icon-help", label: "Help & support" }
 ];
 
+const DRISHTI_LOGO_SRC = "assets/drishti_logo.png";
+const DRISHTI_LOGO_ALT = "DRISHTI – Digital Regulatory Intelligence System for Holistic Insights";
+
+function buildLogoLink(href) {
+  return (
+    '<a href="' + href + '" class="logo">' +
+      '<img src="' + DRISHTI_LOGO_SRC + '" alt="' + DRISHTI_LOGO_ALT + '" class="logo-img">' +
+    "</a>"
+  );
+}
+
 // Build navigation links HTML from a tab list
 function buildNavLinks(tabs, activePage) {
   let html = "";
@@ -37,7 +48,7 @@ function loadWorkspaceLayout() {
   const sidebar = document.getElementById("app-sidebar");
   if (sidebar) {
     sidebar.innerHTML =
-      '<a href="home.html" class="logo"><span class="icon icon-eye"></span>DRISHTI</a>' +
+      buildLogoLink("home.html") +
       '<div class="workspace">Workspace<strong>' + workspaceName + "</strong></div>" +
       '<nav class="nav">' + buildNavLinks(WORKSPACE_TABS, activePage) + "</nav>" +
       '<div class="sidebar-bottom">' +
@@ -79,7 +90,7 @@ function loadPublicLayout() {
   const header = document.getElementById("site-header");
   if (header) {
     header.innerHTML =
-      '<a href="index.html" class="logo"><span class="icon icon-eye"></span>DRISHTI</a>' +
+      buildLogoLink("index.html") +
       '<nav class="site-nav">' +
         '<a href="about.html#platform">Platform</a>' +
         '<a href="about.html">About</a>' +
@@ -93,7 +104,7 @@ function loadPublicLayout() {
   if (footer) {
     footer.innerHTML =
       '<div class="footer-brand">' +
-        '<a href="index.html" class="logo"><span class="icon icon-eye"></span>DRISHTI</a>' +
+        buildLogoLink("index.html") +
         "<span>AI assistance. Human judgement.</span>" +
       "</div>" +
       "<nav>" +

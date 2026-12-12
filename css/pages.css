@@ -344,5 +344,75 @@
   .hero-split,
   .contact-grid,
   .policy-layout { grid-template-columns: 1fr; }
-  .cta-band { flex-direction: column; align-items: flex-start; }
+  .steps {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px 14px;
+  }
+  .viewer-head {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .card {
+    padding: 16px;
+  }
+  .page-header h1 {
+    font-size: 24px;
+  }
+  .page-title {
+    font-size: 32px;
+  }
+  .page-title-sm {
+    font-size: 28px;
+  }
+  .section-title {
+    font-size: 26px;
+  }
+  .btn {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+  .slot span {
+    padding: 8px 12px;
+  }
+  .viewer-body {
+    padding: 12px;
+  }
+  .paper {
+    padding: 20px 16px;
+  }
+  .paper h1 {
+    font-size: 24px;
+  }
+  .memo h1 {
+    font-size: 22px;
+  }
+  .coverage-box {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 14px;
+  }
+  .finding .top,
+  .review-item,
+  .viewer-head,
+  .table-footer,
+  .cta-band {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .chat-input {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .chat-input .btn {
+    align-self: flex-end;
+  }
+  .tab-list {
+    grid-template-columns: 1fr;
+  }
 }
