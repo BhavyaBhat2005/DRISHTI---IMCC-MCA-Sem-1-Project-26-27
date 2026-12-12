@@ -1,0 +1,394 @@
+
+/* General Styling */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background-color: #f4f6fa;
+    color: #172b45;
+}
+
+
+/* Navigation Bar */
+.navbar {
+    background-color: white;
+    height: 88px;
+    padding: 0 5.5%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.logo h2 {
+    font-size: 25px;
+    color: #172f4c;
+}
+
+.nav-links {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+}
+
+.nav-links a {
+    text-decoration: none;
+    color: #555f6b;
+    font-size: 14px;
+}
+
+.nav-links a:hover {
+    color: #172f4c;
+}
+
+.nav-links button {
+    padding: 12px 20px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.nav-login {
+    background-color: white;
+    border: 1px solid #ddd;
+    color: #172f4c;
+}
+
+.nav-start {
+    background-color: #172f4c;
+    color: white;
+    border: none;
+}
+
+
+/* Main Section */
+.main-container {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 70px;
+    padding: 75px 5.5%;
+    min-height: 85vh;
+}
+
+
+/* Left Introduction Section */
+.intro-section {
+    width: 52%;
+}
+
+.intro-label {
+    display: block;
+    font-size: 11px;
+    font-weight: bold;
+    color: #496a86;
+    margin-bottom: 30px;
+}
+
+.intro-section h1 {
+    font-size: 40px;
+    line-height: 1.2;
+    margin-bottom: 27px;
+    color: #172f4c;
+}
+
+.intro-description {
+    font-size: 17px;
+    color: #707b87;
+    line-height: 1.6;
+    margin-bottom: 30px;
+}
+
+.feature {
+    margin-bottom: 25px;
+}
+
+.feature h3 {
+    font-size: 15px;
+    margin-bottom: 8px;
+}
+
+.feature p {
+    font-size: 14px;
+    color: #77818d;
+    line-height: 1.5;
+}
+
+.privacy-box {
+    background-color: #e9f1fa;
+    padding: 22px;
+    margin-top: 28px;
+    border-radius: 5px;
+}
+
+.privacy-box h4 {
+    font-size: 14px;
+    margin-bottom: 10px;
+}
+
+.privacy-box p {
+    font-size: 13px;
+    color: #65788c;
+    line-height: 1.5;
+}
+
+
+/* Authentication Card */
+.auth-section {
+    background-color: white;
+    width: 550px;
+    padding: 32px;
+    border: 1px solid #e0e2e6;
+    border-radius: 8px;
+}
+
+
+/* Signup and Login Tabs */
+.auth-tabs {
+    display: flex;
+    background-color: #f3f5f9;
+    margin-bottom: 25px;
+    padding: 4px;
+}
+
+.auth-tabs button {
+    width: 50%;
+    padding: 14px;
+    border: none;
+    background-color: transparent;
+    color: #68717d;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.auth-tabs button.active {
+    background-color: white;
+    color: #172f4c;
+    font-weight: bold;
+    border-radius: 4px;
+}
+
+
+/* Form Headings */
+.auth-section h2 {
+    font-size: 25px;
+    margin-bottom: 22px;
+    color: #172f4c;
+}
+
+.form-description {
+    font-size: 13px;
+    color: #777f89;
+    margin-bottom: 24px;
+}
+
+
+/* Form Labels */
+form label {
+    display: block;
+    font-size: 12px;
+    font-weight: bold;
+    margin-bottom: 8px;
+    color: #172b45;
+}
+
+
+/* Input Fields */
+form input,
+form select {
+    width: 100%;
+    height: 44px;
+    padding: 10px 12px;
+    margin-bottom: 18px;
+    border: 1px solid #d9dce1;
+    border-radius: 5px;
+    font-size: 13px;
+    background-color: white;
+    color: #333;
+}
+
+form input:focus,
+form select:focus {
+    outline: none;
+    border-color: #45698c;
+}
+
+
+/* Organisation and Industry Row */
+.form-row {
+    display: flex;
+    gap: 15px;
+}
+
+.form-group {
+    width: 50%;
+}
+
+.form-group input,
+.form-group select {
+    width: 100%;
+}
+
+
+/* Password Hint */
+.password-hint {
+    display: block;
+    font-size: 11px;
+    color: #888;
+    margin-top: -10px;
+    margin-bottom: 18px;
+}
+
+
+/* Terms and Remember Me */
+form .terms {
+    display: flex;
+    align-items: center;
+    margin-bottom: 20px;
+    gap: 8px;
+}
+
+form .terms input {
+    width: 13px;
+    height: 13px;
+    margin: 0;
+}
+
+form .terms label {
+    font-size: 12px;
+    font-weight: normal;
+    margin: 0;
+}
+
+
+/* Submit Button */
+.submit-button {
+    width: 100%;
+    padding: 14px;
+    background-color: #172f4c;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.submit-button:hover,
+.nav-start:hover {
+    background-color: #294b70;
+}
+
+
+/* Forgot Password */
+.forgot-password {
+    text-align: center;
+    font-size: 12px;
+    color: #61758b;
+    margin-top: 20px;
+    cursor: pointer;
+}
+
+
+/* Security Note */
+.security-note {
+    font-size: 11px;
+    color: #858b94;
+    line-height: 1.5;
+    margin-top: 25px;
+}
+
+
+/* Footer */
+footer {
+    background-color: white;
+    min-height: 75px;
+    padding: 25px 5.5%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #858b94;
+    font-size: 12px;
+}
+
+footer div {
+    display: flex;
+    gap: 25px;
+}
+
+footer a {
+    text-decoration: none;
+    color: #536b82;
+}
+
+
+/* Responsive Design */
+@media (max-width: 900px) {
+
+    .main-container {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 45px 5%;
+        gap: 40px;
+    }
+
+    .intro-section {
+        width: 100%;
+    }
+
+    .auth-section {
+        width: 100%;
+    }
+
+    .intro-section h1 {
+        font-size: 32px;
+    }
+
+}
+
+@media (max-width: 600px) {
+
+    .navbar {
+        height: auto;
+        padding: 20px;
+        flex-direction: column;
+        gap: 15px;
+    }
+
+    .nav-links {
+        gap: 12px;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    .nav-links a {
+        font-size: 12px;
+    }
+
+    .nav-links button {
+        padding: 9px 12px;
+    }
+
+    .auth-section {
+        padding: 22px;
+    }
+
+    .form-row {
+        flex-direction: column;
+        gap: 0;
+    }
+
+    .form-group {
+        width: 100%;
+    }
+
+    footer {
+        flex-direction: column;
+        gap: 15px;
+        text-align: center;
+    }
+
+}
