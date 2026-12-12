@@ -92,7 +92,7 @@ function loadPublicLayout() {
     header.innerHTML =
       buildLogoLink("index.html") +
       '<nav class="site-nav">' +
-        '<a href="about.html#platform">Platform</a>' +
+        '<a href="index.html">Home</a>' +
         '<a href="about.html">About</a>' +
         '<a href="contact.html">Contact</a>' +
         '<a href="index.html" class="btn">Log in</a>' +

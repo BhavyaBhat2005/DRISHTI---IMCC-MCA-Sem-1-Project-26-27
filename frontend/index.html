@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -16,16 +15,16 @@
     <!-- Navigation Bar -->
     <nav class="navbar">
 
-        <div class="logo">
-            <h2>DRISHTI</h2>
-        </div>
+        <a href="index.html" class="logo">
+            <img src="assets/drishti_logo.png" alt="DRISHTI – Digital Regulatory Intelligence System for Holistic Insights" class="logo-img">
+        </a>
 
         <div class="nav-links">
-            <a href="#platform">Platform</a>
-            <a href="#about">About</a>
-            <a href="#contact">Contact</a>
-            <button class="nav-login" onclick="showLogin()">Log in</button>
-            <button class="nav-start" onclick="showSignup()">Start an assessment</button>
+            <a href="index.html">Home</a>
+            <a href="about.html">About</a>
+            <a href="contact.html">Contact</a>
+            <button type="button" class="nav-login" onclick="showLogin()">Log in</button>
+            <button type="button" class="nav-start" onclick="showSignup()">Start an assessment</button>
         </div>
 
     </nav>
@@ -106,11 +105,11 @@
             <!-- Signup and Login Tabs -->
             <div class="auth-tabs">
 
-                <button id="signup-tab" class="active" onclick="showSignup()">
+                <button type="button" id="signup-tab" class="active" onclick="showSignup()">
                     Sign up
                 </button>
 
-                <button id="login-tab" onclick="showLogin()">
+                <button type="button" id="login-tab" onclick="showLogin()">
                     Log in
                 </button>
 
@@ -292,8 +291,8 @@
         <p>© 2026 DRISHTI · Designed for responsible assessment</p>
 
         <div>
-            <a href="#contact">Terms & Privacy</a>
-            <a href="#contact">Contact support</a>
+            <a href="terms-privacy.html">Terms &amp; Privacy</a>
+            <a href="contact.html">Contact support</a>
         </div>
 
     </footer>
