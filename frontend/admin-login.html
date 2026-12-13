@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Login | DRISHTI</title>
+  <link rel="stylesheet" href="css/admin-login.css">
+</head>
+<body>
+
+  <header class="admin-header">
+    <a href="index.html" class="logo">
+      <img src="assets/drishti_logo.png" alt="DRISHTI – Digital Regulatory Intelligence System for Holistic Insights" class="logo-img">
+    </a>
+    <nav class="admin-nav">
+      <a href="index.html">Home</a>
+      <a href="about.html">About</a>
+      <a href="contact.html">Contact</a>
+    </nav>
+  </header>
+
+  <main class="admin-main">
+    <section class="admin-card">
+      <div class="admin-eyebrow">Administration &middot; Restricted Access</div>
+      <h1>Admin Sign In</h1>
+      <p class="admin-subtitle">Sign in with your administrator credentials to manage the DRISHTI workspace.</p>
+
+      <div id="admin-alert" class="admin-alert hidden" role="alert"></div>
+
+      <form id="admin-login-form" novalidate>
+        <div class="field">
+          <label for="admin-email">Admin email</label>
+          <input
+            type="email"
+            id="admin-email"
+            name="email"
+            placeholder="admin@drishti.example"
+            autocomplete="username"
+            required
+          >
+        </div>
+
+        <div class="field">
+          <label for="admin-password">Password</label>
+          <input
+            type="password"
+            id="admin-password"
+            name="password"
+            placeholder="Enter admin password"
+            autocomplete="current-password"
+            required
+          >
+        </div>
+
+        <div class="field">
+          <label for="admin-code">Security / 2FA code (optional)</label>
+          <input
+            type="text"
+            id="admin-code"
+            name="otp_code"
+            placeholder="6-digit authenticator code"
+            inputmode="numeric"
+            maxlength="8"
+          >
+        </div>
+
+        <label class="remember-row">
+          <input type="checkbox" id="admin-remember" name="remember">
+          <span>Keep this admin session active on this device</span>
+        </label>
+
+        <button type="submit" id="admin-submit-btn" class="btn-primary">
+          Sign in to Admin Panel &rarr;
+        </button>
+      </form>
+
+      <p class="admin-note">
+        Administrative actions are logged for auditability. Authorised administrators only.
+      </p>
+    </section>
+  </main>
+
+  <footer class="admin-footer">
+    <span>&copy; 2026 DRISHTI &middot; Admin Portal</span>
+    <div>
+      <a href="index.html">Home</a>
+      <a href="terms-privacy.html">Terms &amp; Privacy</a>
+    </div>
+  </footer>
+
+  <script src="js/admin-login.js"></script>
+</body>
+</html>
