@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard | DRISHTI</title>
+  <link rel="stylesheet" href="css/admin-dashboard.css">
+</head>
+<body>
+
+  <div class="admin-app">
+
+    <!-- Sidebar -->
+    <aside class="admin-sidebar" id="admin-sidebar">
+      <a href="admin-dashboard.html" class="logo">
+        <img src="assets/drishti_logo.png" alt="DRISHTI – Digital Regulatory Intelligence System for Holistic Insights" class="logo-img">
+      </a>
+
+      <div class="workspace-box">
+        <span>Admin Console</span>
+        <strong>DRISHTI Governance</strong>
+      </div>
+
+      <nav class="admin-nav">
+        <button type="button" class="nav-link active" data-section="overview">Overview</button>
+        <button type="button" class="nav-link" data-section="workspaces">Workspaces &amp; Users</button>
+        <button type="button" class="nav-link" data-section="advisors">Legal Advisors</button>
+        <button type="button" class="nav-link" data-section="audit-logs">Audit Logs</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="index.html">Public Home</a>
+        <a href="home.html">User Workspace</a>
+        <button type="button" id="admin-logout-btn" class="btn-logout">Sign out</button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="crumbs">Admin Panel / <span id="active-crumb">Overview</span></div>
+        <div class="topbar-right">
+          <span id="admin-role-badge" class="role-badge">ADMIN</span>
+          <span id="admin-display-name" class="admin-user">System Admin</span>
+        </div>
+      </header>
+
+      <main class="admin-content">
+
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">System Administration</div>
+            <h1 id="section-title">Admin Dashboard</h1>
+            <p id="section-subtitle">Monitor platform activity, manage workspaces, and review audit records.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" id="refresh-admin-btn" class="btn">Refresh data</button>
+            <button type="button" id="export-audit-btn" class="btn btn-primary">Export CSV</button>
+          </div>
+        </div>
+
+        <div id="admin-status-banner" class="status-banner hidden" role="status"></div>
+
+        <!-- Overview Section -->
+        <section id="section-overview" class="panel-section">
+          <div class="kpi-grid">
+            <div class="card kpi">
+              <div class="kpi-label">Active Workspaces</div>
+              <div class="kpi-value" id="kpi-workspaces">18</div>
+              <div class="kpi-sub">+3 this month</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-label">Total Assessments</div>
+              <div class="kpi-value" id="kpi-assessments">142</div>
+              <div class="kpi-sub">24 in last 30 days</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-label">Active Legal Advisors</div>
+              <div class="kpi-value" id="kpi-advisors">6</div>
+              <div class="kpi-sub">3 available this week</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-label">Pending Manual Reviews</div>
+              <div class="kpi-value" id="kpi-reviews">11</div>
+              <div class="kpi-sub">Across 5 workspaces</div>
+            </div>
+          </div>
+
+          <div class="card mt-lg">
+            <div class="card-top">
+              <h2>Recent Admin &amp; System Events</h2>
+              <div class="filter-group">
+                <input type="text" id="event-search" placeholder="Filter events...">
+                <select id="event-severity">
+                  <option value="all">All severities</option>
+                  <option value="info">Info</option>
+                  <option value="warning">Warning</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Target</th>
+                    <th>Severity</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-events-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Workspaces & Users Section -->
+        <section id="section-workspaces" class="panel-section hidden">
+          <div class="card">
+            <div class="card-top">
+              <h2>Registered Workspaces</h2>
+              <input type="text" id="workspace-search" placeholder="Search workspace or owner...">
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Workspace</th>
+                    <th>Industry</th>
+                    <th>Primary Contact</th>
+                    <th>Assessments</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="workspaces-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Legal Advisors Section -->
+        <section id="section-advisors" class="panel-section hidden">
+          <div class="card">
+            <div class="card-top">
+              <h2>Legal Advisors Directory</h2>
+              <span class="small muted">Manage advisor availability &amp; verification</span>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Advisor</th>
+                    <th>Specialisation</th>
+                    <th>Experience</th>
+                    <th>Consultations</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="advisors-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Audit Logs Section -->
+        <section id="section-audit-logs" class="panel-section hidden">
+          <div class="card">
+            <div class="card-top">
+              <h2>Full Audit Log</h2>
+              <span class="small muted">Immutable activity trail</span>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Event ID</th>
+                    <th>Timestamp</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody id="audit-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+  </div>
+
+  <script src="js/admin-dashboard.js"></script>
+</body>
+</html>
