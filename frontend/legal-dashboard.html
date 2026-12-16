@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Legal Advisor Dashboard | DRISHTI</title>
+  <link rel="stylesheet" href="css/legal-dashboard.css">
+</head>
+<body>
+
+  <div class="legal-app">
+
+    <!-- Sidebar -->
+    <aside class="legal-sidebar">
+      <a href="legal-dashboard.html" class="logo">
+        <img src="assets/drishti_logo.png" alt="DRISHTI – Digital Regulatory Intelligence System for Holistic Insights" class="logo-img">
+      </a>
+
+      <div class="counsel-box">
+        <span>Counsel Workspace</span>
+        <strong id="sidebar-counsel-name">Adv. Meera Iyer</strong>
+      </div>
+
+      <nav class="legal-nav">
+        <button type="button" class="nav-btn active" data-tab="queue">Consultation Queue</button>
+        <button type="button" class="nav-btn" data-tab="memo-editor">Legal Memo &amp; Review</button>
+        <button type="button" class="nav-btn" data-tab="completed">Completed Memos</button>
+        <button type="button" class="nav-btn" data-tab="profile">Advisor Profile</button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <a href="home.html">User Workspace</a>
+        <a href="admin-login.html">Admin Portal</a>
+        <button type="button" id="legal-logout-btn" class="btn-logout">Sign out</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="legal-main">
+      <header class="legal-topbar">
+        <div class="crumbs">Legal Portal / <span id="legal-crumb">Consultation Queue</span></div>
+        <div class="topbar-right">
+          <span class="badge badge-counsel">COUNSEL</span>
+          <span id="topbar-counsel-name" class="counsel-user">Adv. Meera Iyer</span>
+        </div>
+      </header>
+
+      <main class="legal-content">
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">Legal Consultation &amp; Review</div>
+            <h1 id="legal-title">Consultation Queue</h1>
+            <p id="legal-subtitle">Review incoming compliance questions, inspect linked reports, and prepare legal memos.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" id="legal-refresh-btn" class="btn">Refresh queue</button>
+          </div>
+        </div>
+
+        <div id="legal-banner" class="banner hidden" role="status"></div>
+
+        <!-- KPIs -->
+        <div class="kpi-grid">
+          <div class="card kpi">
+            <div class="kpi-label">Open Requests</div>
+            <div class="kpi-value" id="kpi-open">2</div>
+            <div class="kpi-sub">Awaiting response</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">In Review</div>
+            <div class="kpi-value" id="kpi-review">1</div>
+            <div class="kpi-sub">Drafting legal guidance</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Memos Published</div>
+            <div class="kpi-value" id="kpi-completed">1</div>
+            <div class="kpi-sub">Shared with workspace</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Frameworks Covered</div>
+            <div class="kpi-value" id="kpi-frameworks">5</div>
+            <div class="kpi-sub">DPDP, IT Rules, CERT-In, MeitY, DI</div>
+          </div>
+        </div>
+
+        <!-- Tab 1: Consultation Queue -->
+        <section id="tab-queue" class="legal-tab mt-lg">
+          <div class="card">
+            <div class="card-top">
+              <h2>Assigned Consultation Requests</h2>
+              <div class="filter-group">
+                <input type="text" id="queue-search" placeholder="Search client, ID, or topic...">
+                <select id="queue-status">
+                  <option value="all">All statuses</option>
+                  <option value="open">Open</option>
+                  <option value="in_review">In Review</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Request ID</th>
+                    <th>Client &amp; Workspace</th>
+                    <th>Frameworks</th>
+                    <th>Linked Report</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="queue-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 2: Legal Memo & Report Review -->
+        <section id="tab-memo-editor" class="legal-tab hidden mt-lg">
+          <div class="split-grid">
+            <section class="card">
+              <h2>Client Query &amp; Report Context</h2>
+              <div id="selected-request-box" class="context-box">
+                <p class="small muted">Select a consultation from the queue to inspect details.</p>
+              </div>
+
+              <h3 class="mt-md">AI Assessment Summary</h3>
+              <p id="selected-report-summary" class="small muted mt-xs"></p>
+            </section>
+
+            <section class="card">
+              <h2>Draft Legal Memo</h2>
+              <form id="legal-memo-form">
+                <input type="hidden" id="memo-request-id">
+
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="memo-status">Consultation status</label>
+                    <select id="memo-status" name="status">
+                      <option value="open">Open</option>
+                      <option value="in_review">In Review</option>
+                      <option value="completed">Completed</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="memo-citations">Statutory / Regulatory Citations</label>
+                    <input type="text" id="memo-citations" name="citations" placeholder="e.g. DPDP Act Sec. 6 &amp; 8, CERT-In Direction 70B">
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>Regulatory frameworks</label>
+                  <div class="scope-pill-group" id="memo-fw-group">
+                    <button type="button" class="scope-pill selected" data-fw="DPDP"><span class="pill-check">✓</span><span>DPDP</span></button>
+                    <button type="button" class="scope-pill selected" data-fw="IT Rules"><span class="pill-check">✓</span><span>IT Rules</span></button>
+                    <button type="button" class="scope-pill selected" data-fw="CERT-In"><span class="pill-check">✓</span><span>CERT-In</span></button>
+                    <button type="button" class="scope-pill selected" data-fw="MeitY"><span class="pill-check">✓</span><span>MeitY</span></button>
+                    <button type="button" class="scope-pill selected" data-fw="Digital India"><span class="pill-check">✓</span><span>Digital India</span></button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="memo-body">Legal Opinion &amp; Actionable Guidance</label>
+                  <textarea id="memo-body" name="memo" rows="6" placeholder="Write legal analysis, risk assessment, and recommended steps..." required></textarea>
+                </div>
+
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-primary">Save &amp; Publish Memo</button>
+                  <button type="button" id="back-to-queue-btn" class="btn">Back to Queue</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </section>
+
+        <!-- Tab 3: Completed Memos -->
+        <section id="tab-completed" class="legal-tab hidden mt-lg">
+          <div class="card">
+            <div class="card-top">
+              <h2>Completed Consultations &amp; Memos</h2>
+              <span class="small muted">Published advice visible to requesting workspace</span>
+            </div>
+            <div id="completed-list" class="memo-list"></div>
+          </div>
+        </section>
+
+        <!-- Tab 4: Advisor Profile -->
+        <section id="tab-profile" class="legal-tab hidden mt-lg">
+          <div class="split-grid">
+            <section class="card">
+              <h2>Counsel Profile Summary</h2>
+              <div id="profile-summary-card" class="context-box"></div>
+            </section>
+
+            <section class="card">
+              <h2>Advisor Profile &amp; Specialisation</h2>
+              <form id="advisor-profile-form">
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="prof-name">Full name &amp; title</label>
+                    <input type="text" id="prof-name" name="full_name" required>
+                  </div>
+                  <div class="field">
+                    <label for="prof-bar-id">Bar / Counsel ID</label>
+                    <input type="text" id="prof-bar-id" name="bar_id" required>
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="prof-specialisation">Field of specialisation</label>
+                    <select id="prof-specialisation" name="specialisation">
+                      <option value="Data Privacy &amp; Technology Law">Data Privacy &amp; Technology Law</option>
+                      <option value="Cybersecurity &amp; Incident Response">Cybersecurity &amp; Incident Response</option>
+                      <option value="FinTech &amp; Payment Regulation">FinTech &amp; Payment Regulation</option>
+                      <option value="Commercial, SaaS &amp; IP Governance">Commercial, SaaS &amp; IP Governance</option>
+                      <option value="Healthcare &amp; EdTech Regulatory">Healthcare &amp; EdTech Regulatory</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="prof-availability">Consultation availability</label>
+                    <select id="prof-availability" name="availability">
+                      <option value="available">Available for new requests</option>
+                      <option value="limited">Limited capacity</option>
+                      <option value="unavailable">Unavailable</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="prof-chambers">Chambers / Practice</label>
+                  <input type="text" id="prof-chambers" name="chambers" required>
+                </div>
+
+                <div class="field">
+                  <label>Regulatory frameworks</label>
+                  <div class="scope-pill-group" id="prof-fw-group">
+                    <button type="button" class="scope-pill selected" data-fw="DPDP"><span class="pill-check">✓</span><span>DPDP</span></button>
+                    <button type="button" class="scope-pill selected" data-fw="IT Rules"><span class="pill-check">✓</span><span>IT Rules</span></button>
+                    <button type="button" class="scope-pill selected" data-fw="CERT-In"><span class="pill-check">✓</span><span>CERT-In</span></button>
+                    <button type="button" class="scope-pill selected" data-fw="MeitY"><span class="pill-check">✓</span><span>MeitY</span></button>
+                    <button type="button" class="scope-pill selected" data-fw="Digital India"><span class="pill-check">✓</span><span>Digital India</span></button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="prof-bio">Practice Bio</label>
+                  <textarea id="prof-bio" name="bio" rows="4" required></textarea>
+                </div>
+
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-primary">Save Profile</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+  </div>
+
+  <script src="js/legal-dashboard.js"></script>
+</body>
+</html>
