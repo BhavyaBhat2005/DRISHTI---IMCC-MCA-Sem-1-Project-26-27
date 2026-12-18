@@ -154,6 +154,59 @@ def login(data: LoginRequest):
 
 
 
+@app.post("/auth/admin/login")
+def admin_login(data: LoginRequest):
+
+    connection = get_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    # Find admin using email
+    cursor.execute(
+        "SELECT * FROM users WHERE email = %s AND role = %s",
+        (data.email, "admin")
+    )
+
+    admin = cursor.fetchone()
+
+    cursor.close()
+    connection.close()
+
+    # Check whether admin exists
+    if not admin:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin credentials"
+        )
+
+    # Check password
+    password_check = bcrypt.checkpw(
+        data.password.encode("utf-8"),
+        admin["password_hash"].encode("utf-8")
+    )
+
+    if not password_check:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin credentials"
+        )
+
+    # Generate JWT token
+    access_token = create_access_token({
+        "sub": str(admin["user_id"])
+    })
+
+    return {
+        "message": "Admin login successful",
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user_id": admin["user_id"],
+        "full_name": admin["full_name"],
+        "email": admin["email"],
+        "role": admin["role"]
+    }
+
+
+
 # Protected API
 
 # Protected API
@@ -422,3 +475,4 @@ def reset_password(data: ResetPasswordRequest):
     finally:
         cursor.close()
         connection.close()
+

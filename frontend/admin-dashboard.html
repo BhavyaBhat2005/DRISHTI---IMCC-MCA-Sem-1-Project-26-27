@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Dashboard | DRISHTI</title>
   <link rel="stylesheet" href="css/admin-dashboard.css">
 </head>
+
 <body>
 
   <div class="admin-app">
@@ -13,7 +15,8 @@
     <!-- Sidebar -->
     <aside class="admin-sidebar" id="admin-sidebar">
       <a href="admin-dashboard.html" class="logo">
-        <img src="assets/drishti_logo.png" alt="DRISHTI – Digital Regulatory Intelligence System for Holistic Insights" class="logo-img">
+        <img src="assets/drishti_logo.png" alt="DRISHTI – Digital Regulatory Intelligence System for Holistic Insights"
+          class="logo-img">
       </a>
 
       <div class="workspace-box">
@@ -169,6 +172,89 @@
           </div>
         </section>
 
+        <!-- Regulatory CMS Section -->
+        <section id="section-cms" class="panel-section hidden">
+
+          <div class="card">
+            <div class="card-top">
+              <h2>Regulatory CMS Management</h2>
+              <input type="text" id="cms-search" placeholder="Search regulations...">
+            </div>
+
+            <div class="filter-group">
+              <select id="cms-filter-fw">
+                <option value="all">All Frameworks</option>
+                <option value="DPDP">DPDP</option>
+                <option value="CERT-In">CERT-In</option>
+                <option value="IT Rules">IT Rules</option>
+              </select>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Clause / Regulation</th>
+                    <th>Framework</th>
+                    <th>Version</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="cms-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-lg">
+            <h2 id="cms-form-title">Add Clause / Regulation Entry</h2>
+
+            <form id="cms-entry-form">
+
+              <input type="hidden" id="cms-edit-id">
+
+              <label>Clause Code</label>
+              <input type="text" id="cms-code" required>
+
+              <label>Framework</label>
+              <select id="cms-framework" required>
+                <option value="DPDP">DPDP</option>
+                <option value="CERT-In">CERT-In</option>
+                <option value="IT Rules">IT Rules</option>
+              </select>
+
+              <label>Version</label>
+              <input type="text" id="cms-version" required>
+
+              <label>Status</label>
+              <select id="cms-status">
+                <option value="published">Published</option>
+                <option value="draft">Draft</option>
+              </select>
+
+              <label>Title</label>
+              <input type="text" id="cms-title" required>
+
+              <label>Applicable Sectors</label>
+              <input type="text" id="cms-sectors">
+
+              <label>Summary</label>
+              <textarea id="cms-summary" required></textarea>
+
+              <button type="submit" id="cms-submit-btn" class="btn btn-primary">
+                Save CMS Entry
+              </button>
+
+              <button type="button" id="cms-reset-btn" class="btn">
+                Reset
+              </button>
+
+            </form>
+          </div>
+
+        </section>
+
+
         <!-- Audit Logs Section -->
         <section id="section-audit-logs" class="panel-section hidden">
           <div class="card">
@@ -201,4 +287,5 @@
 
   <script src="js/admin-dashboard.js"></script>
 </body>
+
 </html>

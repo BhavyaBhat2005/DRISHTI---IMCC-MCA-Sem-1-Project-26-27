@@ -16,15 +16,22 @@
     <nav class="navbar">
 
         <a href="index.html" class="logo">
-            <img src="assets/drishti_logo.png" alt="DRISHTI – Digital Regulatory Intelligence System for Holistic Insights" class="logo-img">
+            <img src="assets/drishti_logo.png"
+                alt="DRISHTI – Digital Regulatory Intelligence System for Holistic Insights" class="logo-img">
         </a>
 
         <div class="nav-links">
             <a href="index.html">Home</a>
             <a href="about.html">About</a>
             <a href="contact.html">Contact</a>
-            <button type="button" class="nav-login" onclick="showLogin()">Log in</button>
-            <button type="button" class="nav-start" onclick="showSignup()">Start an assessment</button>
+
+            <button type="button" class="nav-login" onclick="showLogin()">
+                Log in
+            </button>
+
+            <button type="button" class="nav-start" onclick="showSignup()">
+                Start an assessment
+            </button>
         </div>
 
     </nav>
@@ -102,6 +109,7 @@
         <!-- Right Authentication Section -->
         <section class="auth-section" id="platform">
 
+
             <!-- Signup and Login Tabs -->
             <div class="auth-tabs">
 
@@ -130,12 +138,7 @@
 
                     <label for="full-name">Full name</label>
 
-                    <input
-                        type="text"
-                        id="full-name"
-                        placeholder="Enter your full name"
-                        required
-                    >
+                    <input type="text" id="full-name" placeholder="Enter your full name" required>
 
 
                     <div class="form-row">
@@ -144,12 +147,7 @@
 
                             <label for="organisation">Organisation</label>
 
-                            <input
-                                type="text"
-                                id="organisation"
-                                placeholder="Organisation name"
-                                required
-                            >
+                            <input type="text" id="organisation" placeholder="Organisation name" required>
 
                         </div>
 
@@ -176,23 +174,39 @@
 
                     <label for="signup-email">Work email</label>
 
-                    <input
-                        type="email"
-                        id="signup-email"
-                        placeholder="Enter your work email"
-                        required
-                    >
+                    <input type="email" id="signup-email" placeholder="Enter your work email" required>
 
 
                     <label for="signup-password">Password</label>
 
-                    <input
-                        type="password"
-                        id="signup-password"
-                        placeholder="Create a password"
-                        minlength="8"
-                        required
-                    >
+                    <input type="password" id="signup-password" placeholder="Create a password" minlength="8" required>
+
+
+                    <!-- Password Validation Feedback -->
+                    <div id="password-feedback">
+
+                        <p id="length-check">
+                            ✗ At least 8 characters
+                        </p>
+
+                        <p id="uppercase-check">
+                            ✗ One uppercase letter (A-Z)
+                        </p>
+
+                        <p id="lowercase-check">
+                            ✗ One lowercase letter (a-z)
+                        </p>
+
+                        <p id="number-check">
+                            ✗ One number (0-9)
+                        </p>
+
+                        <p id="special-check">
+                            ✗ One special character (@, #, !)
+                        </p>
+
+                    </div>
+
 
                     <small class="password-hint">
                         Use at least 8 characters.
@@ -233,22 +247,21 @@
 
                     <label for="login-email">Work email</label>
 
-                    <input
-                        type="email"
-                        id="login-email"
-                        placeholder="Enter your work email"
-                        required
-                    >
+                    <input type="email" id="login-email" placeholder="Enter your work email" required>
 
 
                     <label for="login-password">Password</label>
 
-                    <input
-                        type="password"
-                        id="login-password"
-                        placeholder="Enter your password"
-                        required
-                    >
+                    <input type="password" id="login-password" placeholder="Enter your password" required>
+
+
+                    <div class="forgot-password">
+
+                        <a href="#" id="forgot-password-link">
+                            Forgot Password?
+                        </a>
+
+                    </div>
 
 
                     <div class="terms">
@@ -268,17 +281,107 @@
 
                 </form>
 
+            </div>
+
+
+            <!-- Forgot Password Form -->
+            <div id="forgot-password-form" style="display: none;">
+
+                <h2>Reset Your Password</h2>
+
+                <p class="form-description">
+                    Enter your registered email address to receive
+                    a verification code.
+                </p>
+
+
+                <form id="send-otp-form">
+
+                    <label for="reset-email">
+                        Email Address
+                    </label>
+
+                    <input type="email" id="reset-email" placeholder="Enter your registered email" required>
+
+
+                    <button type="submit" class="submit-button">
+                        Send OTP →
+                    </button>
+
+                </form>
+
+
                 <p class="forgot-password">
-                    Forgot password?
+
+                    <a href="#" id="back-to-login">
+                        ← Back to Login
+                    </a>
+
                 </p>
 
             </div>
 
 
+
+            <!-- Verify OTP Form -->
+            <div id="verify-otp-form" style="display: none;">
+            
+
+                <h2>Verify Your OTP</h2>
+
+                <p class="form-description">
+                    Enter the 6-digit OTP sent to your email.
+                </p>
+
+                <form id="otp-form">
+
+                    <label for="otp">Enter OTP</label>
+
+                    <input type="text" id="otp" placeholder="Enter 6-digit OTP" maxlength="6" required>
+
+                    <button type="submit" class="submit-button">
+                        Verify OTP →
+                    </button>
+
+                </form>
+
+            </div>
+
+
+            <!-- Reset Password Form -->
+            <div id="reset-password-form" style="display: none;">
+
+                <h2>Create New Password</h2>
+
+                <p class="form-description">
+                    Enter your new password.
+                </p>
+
+                <form id="reset-form">
+
+                    <label for="new-password">New Password</label>
+
+                    <input type="password" id="new-password" placeholder="Enter new password" required>
+
+                    <label for="confirm-password">Confirm Password</label>
+
+                    <input type="password" id="confirm-password" placeholder="Confirm new password" required>
+
+                    <button type="submit" class="submit-button">
+                        Reset Password →
+                    </button>
+
+                </form>
+
+            </div>
+
+
+            <!-- Security Note -->
             <p class="security-note">
                 Secure access for your organisation. Your documents
                 are not used to train shared AI models.
             </p>
+
 
         </section>
 
@@ -288,10 +391,12 @@
     <!-- Footer -->
     <footer>
 
-        <p>© 2026 DRISHTI · Designed for responsible assessment</p>
+        <p>
+            © 2026 DRISHTI · Designed for responsible assessment
+        </p>
 
         <div>
-            <a href="terms-privacy.html">Terms &amp; Privacy</a>
+            <a href="terms-privacy.html">Terms & Privacy</a>
             <a href="contact.html">Contact support</a>
         </div>
 

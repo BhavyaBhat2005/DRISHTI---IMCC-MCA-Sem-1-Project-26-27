@@ -77,3 +77,6 @@ class ResetPasswordRequest(BaseModel):
             raise ValueError("Passwords do not match")
 
         return value
+
+
+# class admin_login(BaseModel):

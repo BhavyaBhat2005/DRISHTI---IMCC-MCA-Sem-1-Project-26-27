@@ -167,22 +167,54 @@ function renderWorkspaces() {
   });
 }
 
+
 function renderAdvisors() {
   const tbody = document.getElementById("advisors-tbody");
   if (!tbody) return;
 
-  tbody.innerHTML = MOCK_ADVISORS.map(function (adv) {
-    return (
-      "<tr>" +
-        "<td><strong>" + adv.name + "</strong></td>" +
-        "<td>" + adv.spec + "</td>" +
-        "<td>" + adv.exp + "</td>" +
-        "<td>" + adv.consultations + "</td>" +
-        '<td><span class="badge badge-' + adv.status + '">' + adv.status.toUpperCase() + "</span></td>" +
-      "</tr>"
-    );
+  tbody.innerHTML = MOCK_ADVISORS.map(function (adv, index) {
+    let actionButtons = "";
+
+    if (adv.status === "pending") {
+      actionButtons = `
+        <button class="btn btn-sm" data-approve="${index}">Approve</button>
+        <button class="btn btn-sm" data-reject="${index}">Reject</button>
+      `;
+    } else {
+      actionButtons = `<span class="small muted">No action required</span>`;
+    }
+
+    return `
+      <tr>
+        <td><strong>${adv.name}</strong></td>
+        <td>${adv.spec}</td>
+        <td>${adv.exp}</td>
+        <td>${adv.consultations}</td>
+        <td><span class="badge badge-${adv.status}">${adv.status.toUpperCase()}</span></td>
+        <td>${actionButtons}</td>
+      </tr>
+    `;
   }).join("");
+
+  tbody.querySelectorAll("[data-approve]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const index = Number(this.dataset.approve);
+      MOCK_ADVISORS[index].status = "active";
+      renderAdvisors();
+      showBanner("Consultant approved successfully.");
+    });
+  });
+
+  tbody.querySelectorAll("[data-reject]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const index = Number(this.dataset.reject);
+      MOCK_ADVISORS[index].status = "rejected";
+      renderAdvisors();
+      showBanner("Consultant application rejected.");
+    });
+  });
 }
+
 
 function renderAuditLogs() {
   const tbody = document.getElementById("audit-tbody");

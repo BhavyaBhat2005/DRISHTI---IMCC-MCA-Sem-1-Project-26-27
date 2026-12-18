@@ -1,7 +1,14 @@
+# Environment variables
 .env
 backend/.env
+
+# Virtual environment
 venv/
 backend/venv/
+
+# Python cache
 __pycache__/
 *.pyc
+
+# Editor settings
 .vscode/
