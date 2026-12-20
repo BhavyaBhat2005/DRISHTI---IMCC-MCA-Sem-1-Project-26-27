@@ -1,7 +1,9 @@
 fastapi
 uvicorn
-mysql-connector-python
+psycopg[binary]
 bcrypt
 python-dotenv
 email-validator
 python-jose[cryptography]
+# Optional: uncomment when storing/querying vector embeddings from Python
+# pgvector

@@ -1,10 +1,9 @@
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from typing import Optional
 import re
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
-#Signup
-
+# Signup
 class SignupRequest(BaseModel):
     full_name: str
     organisation: str
@@ -31,12 +30,18 @@ class SignupRequest(BaseModel):
         return value
 
 
-
 # Login
 class LoginRequest(BaseModel):
-
     email: EmailStr
     password: str
+
+
+class AdminLoginRequest(LoginRequest):
+    otp_code: Optional[str] = None
+
+
+class LegalLoginRequest(LoginRequest):
+    bar_id: Optional[str] = None
 
 
 class ForgotPasswordRequest(BaseModel):

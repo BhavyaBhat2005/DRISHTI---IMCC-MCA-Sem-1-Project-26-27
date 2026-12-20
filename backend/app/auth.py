@@ -1,18 +1,18 @@
-
-from jose import jwt
 from datetime import datetime, timedelta, timezone
 import os
 from dotenv import load_dotenv
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException
+from jose import JWTError, jwt
 
 load_dotenv()
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
 
-# Function to verify JWT token
-def verify_access_token(token: str):
 
+# Function to decode and verify JWT token
+def decode_access_token(token: str):
     try:
         payload = jwt.decode(
             token,
@@ -20,47 +20,72 @@ def verify_access_token(token: str):
             algorithms=[ALGORITHM]
         )
 
-        user_id = payload.get("sub")
-
-        if user_id is None:
+        if payload.get("sub") is None:
             return None
 
-        return user_id
+        return payload
 
     except JWTError:
         return None
 
 
+# Function to verify JWT token and return user_id
+def verify_access_token(token: str):
+    payload = decode_access_token(token)
+    if payload is None:
+        return None
 
-# Reusable authentication dependency
-def get_current_user(authorization: str = Header(None)):
+    return payload.get("sub")
 
+
+# Reusable authentication dependency returning the full JWT payload
+def get_current_payload(authorization: str = Header(None)):
     if authorization is None:
         raise HTTPException(
             status_code=401,
             detail="Token is missing"
         )
 
-    token = authorization.replace("Bearer ", "")
+    if authorization.startswith("Bearer "):
+        token = authorization[7:].strip()
+    else:
+        token = authorization.strip()
 
-    user_id = verify_access_token(token)
+    payload = decode_access_token(token)
 
-    if user_id is None:
+    if payload is None:
         raise HTTPException(
             status_code=401,
             detail="Invalid or expired token"
         )
 
-    return user_id
+    return payload
 
+
+# Reusable authentication dependency returning user_id
+def get_current_user(payload: dict = Depends(get_current_payload)):
+    return payload.get("sub")
+
+
+# Reusable role-based authorization dependency factory
+def require_role(*allowed_roles: str):
+    def role_checker(payload: dict = Depends(get_current_payload)):
+        role = payload.get("role")
+        if role not in allowed_roles:
+            raise HTTPException(
+                status_code=403,
+                detail="Insufficient permissions for this action"
+            )
+        return payload
+
+    return role_checker
 
 
 # Function to generate JWT token
 def create_access_token(data: dict):
-
     to_encode = data.copy()
 
-    expire = datetime.now(timezone.utc) + timedelta(minutes=30)
+    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
 
     to_encode.update({
         "exp": expire
