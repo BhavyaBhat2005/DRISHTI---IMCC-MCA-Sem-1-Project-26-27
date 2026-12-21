@@ -27,8 +27,9 @@ document.getElementById("login").addEventListener("submit", async function (even
         sessionStorage.setItem("user_id", result.user_id);
         sessionStorage.setItem("full_name", result.full_name);
         sessionStorage.setItem("email", result.email);
-        alert("Welcome, " + result.full_name + "!");
+        sessionStorage.setItem("role", result.role);
         await getProfile();
+        window.location.href = "home.html";
     } else {
         alert(result.detail);
     }
