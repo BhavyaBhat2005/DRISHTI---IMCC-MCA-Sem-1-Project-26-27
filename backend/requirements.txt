@@ -5,5 +5,7 @@ bcrypt
 python-dotenv
 email-validator
 python-jose[cryptography]
+pymupdf
+python-multipart
 # Optional: uncomment when storing/querying vector embeddings from Python
 # pgvector

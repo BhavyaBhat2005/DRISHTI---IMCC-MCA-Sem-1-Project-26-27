@@ -20,8 +20,8 @@
 
         <div class="page-header">
           <div>
-            <div class="eyebrow">Northstar Technologies</div>
-            <h1>Good morning, Ananya</h1>
+            <div class="eyebrow" id="home-org">Northstar Technologies</div>
+            <h1 id="home-greeting">Good morning, Ananya</h1>
             <p>Here's what needs your attention today.</p>
           </div>
           <a href="new-assessment.html" class="btn btn-primary">New assessment</a>
@@ -30,9 +30,9 @@
         <!-- Hero Banner -->
         <section class="hero-banner">
           <h2>A clearer view of your privacy obligations.</h2>
-          <p>Your team has reviewed 24 assessments. Resolve 7 pending checks to keep work moving.</p>
+          <p id="home-hero-text">Your team has reviewed 24 assessments. Resolve 7 pending checks to keep work moving.</p>
           <a href="dashboard.html" class="btn">View dashboard</a>
-          <span class="small">Last assessment &middot; 02 Dec 2026</span>
+          <span class="small" id="home-last-date">Last assessment &middot; 02 Dec 2026</span>
         </section>
 
         <!-- Quick Actions -->
@@ -58,21 +58,23 @@
         <section class="card mt-lg">
           <div class="card-head">
             <h2>Needs your review</h2>
-            <span class="small muted">7 open checks</span>
+            <span class="small muted" id="home-open-count">7 open checks</span>
           </div>
-          <div class="review-item">
-            <div>
-              <strong>Confirm cross-border transfer safeguards</strong>
-              <small>Vendor DPA &mdash; CloudSync &middot; GDPR Article 46</small>
+          <div id="home-review-list">
+            <div class="review-item">
+              <div>
+                <strong>Confirm cross-border transfer safeguards</strong>
+                <small>Vendor DPA &mdash; CloudSync &middot; GDPR Article 46</small>
+              </div>
+              <a href="assessment-report.html?id=DR-2026-023" class="btn">Review finding</a>
             </div>
-            <a href="assessment-report.html?id=DR-2026-023" class="btn">Review finding</a>
-          </div>
-          <div class="review-item">
-            <div>
-              <strong>Verify retention schedule ownership</strong>
-              <small>Privacy Policy v3.2 &middot; DPDP Act, Section 8</small>
+            <div class="review-item">
+              <div>
+                <strong>Verify retention schedule ownership</strong>
+                <small>Privacy Policy v3.2 &middot; DPDP Act, Section 8</small>
+              </div>
+              <a href="assessment-report.html?id=DR-2026-024" class="btn">Review finding</a>
             </div>
-            <a href="assessment-report.html?id=DR-2026-024" class="btn">Review finding</a>
           </div>
         </section>
 
@@ -86,7 +88,7 @@
             <thead>
               <tr><th>Assessment</th><th>Last updated</th><th>Status</th><th>Coverage</th><th></th></tr>
             </thead>
-            <tbody>
+            <tbody id="home-recent-body">
               <tr>
                 <td><strong>Privacy Policy v3.2</strong><small>Website policy &middot; GDPR, DPDP Act</small></td>
                 <td>02 Dec 2026</td>

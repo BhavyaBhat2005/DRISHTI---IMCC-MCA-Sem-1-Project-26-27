@@ -1,15 +1,22 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
+import json
 import secrets
+from typing import List, Optional
 
 import bcrypt
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from psycopg.rows import dict_row
 
 from app.auth import create_access_token, get_current_payload
 from app.database import get_connection
 from app.email_service import send_otp_email
+from app.pdf_extractor import (
+    DocumentExtractionError,
+    MAX_FILE_SIZE_BYTES,
+    extract_document,
+)
 from app.schemas import (
     AdminLoginRequest,
     ForgotPasswordRequest,
@@ -463,4 +470,395 @@ def reset_password(data: ResetPasswordRequest):
 
     return {
         "message": "Password reset successfully"
+    }
+
+
+def _format_assessment_row(row):
+    created_at = row.get("created_at")
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "filename": row["filename"],
+        "file_type": row["file_type"],
+        "industry": row.get("industry") or "",
+        "frameworks": row.get("frameworks") or [],
+        "overall_status": row["overall_status"],
+        "coverage_percent": row["coverage_percent"],
+        "open_checks_count": row.get("open_checks_count", 0),
+        "manual_review_count": row.get("manual_review_count", 0),
+        "addressed_count": row.get("addressed_count", 0),
+        "total_checks": row.get("total_checks", 0),
+        "display_date": created_at.strftime("%d %b %Y") if created_at else "",
+        "created_at": created_at.isoformat() if created_at else None,
+    }
+
+
+@app.post("/assessments/upload")
+async def upload_assessment_document(
+    file: UploadFile = File(...),
+    name: str = Form("Untitled Assessment"),
+    industry: str = Form("Technology & SaaS"),
+    frameworks: List[str] = Form(default=[]),
+    payload: dict = Depends(get_current_payload),
+):
+    file_bytes = await file.read(MAX_FILE_SIZE_BYTES + 1)
+    await file.close()
+
+    try:
+        extracted = extract_document(file.filename or "", file_bytes)
+    except DocumentExtractionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+
+    selected_frameworks = []
+    for item in frameworks:
+        for part in item.split(","):
+            value = part.strip()
+            if value and value not in selected_frameworks:
+                selected_frameworks.append(value)
+
+    summary = extracted["dashboard_summary"]
+    if not selected_frameworks:
+        selected_frameworks = summary["frameworks_detected"]
+
+    user_id = int(payload.get("sub"))
+    assessment_name = name.strip() or extracted["filename"]
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                INSERT INTO assessments (
+                    user_id, name, filename, file_type, industry, frameworks,
+                    page_count, word_count, chunk_count, overall_status,
+                    coverage_percent, total_checks, addressed_count,
+                    partial_count, not_identified_count, manual_review_count,
+                    open_checks_count, category_coverage
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    %s, %s, %s,
+                    %s, %s, %s,
+                    %s, %s::jsonb
+                )
+                RETURNING id, created_at
+                """,
+                (
+                    user_id,
+                    assessment_name,
+                    extracted["filename"],
+                    extracted["file_type"],
+                    industry.strip(),
+                    selected_frameworks,
+                    extracted["page_count"],
+                    extracted["word_count"],
+                    extracted["chunk_count"],
+                    summary["overall_status"],
+                    summary["coverage_percent"],
+                    summary["total_checks"],
+                    summary["addressed_count"],
+                    summary["partial_count"],
+                    summary["not_identified_count"],
+                    summary["manual_review_count"],
+                    summary["open_checks_count"],
+                    json.dumps(extracted["category_coverage"]),
+                ),
+            )
+            saved = cursor.fetchone()
+            assessment_id = saved["id"]
+
+            for finding in extracted["findings"]:
+                cursor.execute(
+                    """
+                    INSERT INTO findings (
+                        user_id, assessment_id, category, title, page_no,
+                        section_no, framework_hint, status, match_method,
+                        similarity_score, manual_review, evidence_text,
+                        gap_description, recommendation
+                    )
+                    VALUES (
+                        %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s,
+                        %s, %s, %s,
+                        %s, %s
+                    )
+                    """,
+                    (
+                        user_id,
+                        assessment_id,
+                        finding["category"],
+                        finding["title"],
+                        finding["page"],
+                        finding["section_no"],
+                        finding["framework_hint"],
+                        finding["status"],
+                        finding["match_method"],
+                        finding["similarity_score"],
+                        finding["manual_review"],
+                        finding["evidence_text"],
+                        finding["gap_description"],
+                        finding["recommendation"],
+                    ),
+                )
+
+    return {
+        "message": "Document extracted and saved successfully",
+        "assessment": {
+            "id": assessment_id,
+            "user_id": user_id,
+            "name": assessment_name,
+            "industry": industry.strip(),
+            "frameworks": selected_frameworks,
+            "created_at": saved["created_at"].isoformat(),
+        },
+        "document": {
+            "filename": extracted["filename"],
+            "file_type": extracted["file_type"],
+            "size_bytes": extracted["size_bytes"],
+            "page_count": extracted["page_count"],
+            "word_count": extracted["word_count"],
+            "char_count": extracted["char_count"],
+            "chunk_count": extracted["chunk_count"],
+            "preview": extracted["preview"],
+        },
+        "dashboard_summary": summary,
+        "category_coverage": extracted["category_coverage"],
+        "needs_review": extracted["needs_review"],
+        "findings": extracted["findings"],
+        "chunks": extracted["chunks"],
+    }
+
+
+@app.get("/home/summary")
+def get_home_summary(payload: dict = Depends(get_current_payload)):
+    user_id = int(payload.get("sub"))
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT full_name, organisation
+                FROM users
+                WHERE user_id = %s
+                """,
+                (user_id,),
+            )
+            user = cursor.fetchone() or {"full_name": "", "organisation": ""}
+
+            cursor.execute(
+                """
+                SELECT COUNT(*) AS total_assessments,
+                       COALESCE(SUM(open_checks_count), 0) AS open_checks_count,
+                       MAX(created_at) AS last_assessment_at
+                FROM assessments
+                WHERE user_id = %s
+                """,
+                (user_id,),
+            )
+            stats = cursor.fetchone()
+
+            cursor.execute(
+                """
+                SELECT id, name, filename, file_type, industry, frameworks,
+                       overall_status, coverage_percent, open_checks_count,
+                       manual_review_count, addressed_count, total_checks, created_at
+                FROM assessments
+                WHERE user_id = %s
+                ORDER BY created_at DESC
+                LIMIT 5
+                """,
+                (user_id,),
+            )
+            recent_rows = cursor.fetchall()
+
+            cursor.execute(
+                """
+                SELECT f.id, f.assessment_id, f.title, f.category,
+                       f.framework_hint, f.status, f.page_no, f.section_no,
+                       a.name AS assessment_name
+                FROM findings f
+                JOIN assessments a ON a.id = f.assessment_id
+                WHERE f.user_id = %s
+                  AND (f.manual_review = TRUE OR f.status = 'Not Identified')
+                ORDER BY f.manual_review DESC, f.created_at DESC
+                LIMIT 5
+                """,
+                (user_id,),
+            )
+            review_rows = cursor.fetchall()
+
+    last_at = stats["last_assessment_at"]
+    return {
+        "user": {
+            "full_name": user["full_name"],
+            "organisation": user["organisation"] or "DRISHTI Workspace",
+        },
+        "total_assessments": int(stats["total_assessments"]),
+        "open_checks_count": int(stats["open_checks_count"]),
+        "last_assessment_date": last_at.strftime("%d %b %Y") if last_at else None,
+        "needs_review": [
+            {
+                "id": row["id"],
+                "assessment_id": row["assessment_id"],
+                "assessment_name": row["assessment_name"],
+                "title": row["title"] or row["category"] or "Review finding",
+                "category": row["category"],
+                "framework_hint": row["framework_hint"] or "",
+                "status": row["status"],
+                "page": row["page_no"],
+                "section_no": row["section_no"],
+            }
+            for row in review_rows
+        ],
+        "recent_assessments": [_format_assessment_row(r) for r in recent_rows],
+    }
+
+
+@app.get("/dashboard/summary")
+def get_dashboard_summary(
+    framework: Optional[str] = None,
+    payload: dict = Depends(get_current_payload),
+):
+    user_id = int(payload.get("sub"))
+    framework_filter = framework.strip() if framework else ""
+    if framework_filter.lower() == "all":
+        framework_filter = ""
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            if framework_filter:
+                cursor.execute(
+                    """
+                    SELECT id, name, filename, file_type, industry, frameworks,
+                           overall_status, coverage_percent, total_checks,
+                           addressed_count, partial_count, not_identified_count,
+                           manual_review_count, open_checks_count,
+                           category_coverage, created_at
+                    FROM assessments
+                    WHERE user_id = %s
+                      AND %s = ANY(frameworks)
+                    ORDER BY created_at DESC
+                    """,
+                    (user_id, framework_filter),
+                )
+            else:
+                cursor.execute(
+                    """
+                    SELECT id, name, filename, file_type, industry, frameworks,
+                           overall_status, coverage_percent, total_checks,
+                           addressed_count, partial_count, not_identified_count,
+                           manual_review_count, open_checks_count,
+                           category_coverage, created_at
+                    FROM assessments
+                    WHERE user_id = %s
+                    ORDER BY created_at DESC
+                    """,
+                    (user_id,),
+                )
+            rows = cursor.fetchall()
+
+    total_assessments = len(rows)
+    if total_assessments:
+        average_coverage = round(sum(r["coverage_percent"] for r in rows) / total_assessments)
+    else:
+        average_coverage = 0
+
+    pending_manual_review = sum(r["manual_review_count"] for r in rows)
+    manual_review_assessments = sum(1 for r in rows if r["manual_review_count"] > 0)
+    addressed_findings = sum(r["addressed_count"] for r in rows)
+    total_checks = sum(r["total_checks"] for r in rows)
+
+    category_totals = {}
+    for row in rows:
+        items = row.get("category_coverage") or []
+        if isinstance(items, str):
+            items = json.loads(items)
+        for item in items:
+            cat = item.get("category")
+            if not cat:
+                continue
+            if cat not in category_totals:
+                category_totals[cat] = []
+            category_totals[cat].append(item.get("coverage_percent", 0))
+
+    category_coverage = [
+        {
+            "category": cat,
+            "coverage_percent": round(sum(vals) / len(vals)),
+        }
+        for cat, vals in category_totals.items()
+    ]
+
+    coverage_over_time = [
+        {
+            "label": r["created_at"].strftime("%d %b"),
+            "name": r["name"],
+            "coverage_percent": r["coverage_percent"],
+        }
+        for r in reversed(rows[:6])
+    ]
+
+    available_frameworks = []
+    for row in rows:
+        for fw in row.get("frameworks") or []:
+            if fw not in available_frameworks:
+                available_frameworks.append(fw)
+
+    return {
+        "total_assessments": total_assessments,
+        "average_coverage": average_coverage,
+        "pending_manual_review": pending_manual_review,
+        "manual_review_assessments": manual_review_assessments,
+        "addressed_findings": addressed_findings,
+        "total_checks": total_checks,
+        "available_frameworks": available_frameworks,
+        "category_coverage": category_coverage,
+        "coverage_over_time": coverage_over_time,
+        "recent_assessments": [_format_assessment_row(r) for r in rows[:5]],
+    }
+
+
+@app.get("/assessments/{assessment_id}")
+def get_assessment_detail(
+    assessment_id: int,
+    payload: dict = Depends(get_current_payload),
+):
+    user_id = int(payload.get("sub"))
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT id, name, filename, file_type, industry, frameworks,
+                       page_count, word_count, chunk_count, overall_status,
+                       coverage_percent, total_checks, addressed_count,
+                       partial_count, not_identified_count, manual_review_count,
+                       open_checks_count, category_coverage, created_at
+                FROM assessments
+                WHERE id = %s AND user_id = %s
+                """,
+                (assessment_id, user_id),
+            )
+            row = cursor.fetchone()
+
+            if not row:
+                raise HTTPException(status_code=404, detail="Assessment not found")
+
+            cursor.execute(
+                """
+                SELECT id, category, title, page_no, section_no, framework_hint,
+                       status, match_method, similarity_score, manual_review,
+                       evidence_text, gap_description, recommendation
+                FROM findings
+                WHERE assessment_id = %s AND user_id = %s
+                ORDER BY id
+                """,
+                (assessment_id, user_id),
+            )
+            findings = cursor.fetchall()
+
+    return {
+        "assessment": _format_assessment_row(row),
+        "category_coverage": row.get("category_coverage") or [],
+        "findings": findings,
     }
