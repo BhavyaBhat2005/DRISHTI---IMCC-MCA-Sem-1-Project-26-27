@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contact | DRISHTI</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+  <!-- Header (loaded from js/layout.js) -->
+  <header class="site-header" id="site-header"></header>
+
+  <section class="page-wrap">
+    <div class="container">
+      <div class="eyebrow">Contact DRISHTI</div>
+      <h1 class="page-title">Let's find the right next step.</h1>
+      <p class="lead">Questions about the platform, your workspace or a potential partnership? We're here to help.</p>
+
+      <div class="contact-grid">
+        <!-- Support Info Cards -->
+        <div>
+          <div class="card contact-card">
+            <h3>Product &amp; workspace support</h3>
+            <a href="mailto:support@drishti.example">support@drishti.example</a>
+            <p>Account access, assessments and platform questions.</p>
+          </div>
+          <div class="card contact-card">
+            <h3>Privacy enquiries</h3>
+            <a href="mailto:privacy@drishti.example">privacy@drishti.example</a>
+            <p>Data access, retention and privacy requests.</p>
+          </div>
+          <div class="card contact-card">
+            <h3>Partnerships &amp; enterprise</h3>
+            <a href="mailto:hello@drishti.example">hello@drishti.example</a>
+            <p>Team rollouts and collaboration enquiries.</p>
+          </div>
+          <p class="small muted">Support hours<br>Monday&ndash;Friday &middot; 9:00 AM&ndash;6:00 PM IST<br>Typical response: within 2 business days</p>
+        </div>
+
+        <!-- Enquiry Form -->
+        <section class="card">
+          <h2 class="big-h mb-0">Send an enquiry</h2>
+          <p class="card-note mt-xs">All fields are required unless marked optional.</p>
+
+          <form id="contact-form">
+            <div class="form-row">
+              <div class="field">
+                <label for="name">Full name</label>
+                <input type="text" id="name" name="full_name" placeholder="Ananya Sharma" required>
+              </div>
+              <div class="field">
+                <label for="mail">Work email</label>
+                <input type="email" id="mail" name="email" placeholder="ananya.sharma@northstar.example" required>
+              </div>
+            </div>
+            <div class="field">
+              <label for="org">Organisation (optional)</label>
+              <input type="text" id="org" name="organisation" placeholder="Northstar Technologies">
+            </div>
+            <div class="field">
+              <label for="type">Enquiry type</label>
+              <select id="type" name="enquiry_type">
+                <option value="support">Product &amp; workspace support</option>
+                <option value="privacy">Privacy enquiry</option>
+                <option value="enterprise">Partnerships &amp; enterprise</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="subject">Subject</label>
+              <input type="text" id="subject" name="subject" placeholder="Assessment review workflow" required>
+            </div>
+            <div class="field">
+              <label for="msg">Message</label>
+              <textarea id="msg" name="message" rows="5" placeholder="Tell us how we can help..." required></textarea>
+            </div>
+            <label class="check">
+              <input type="checkbox" name="consent" value="true" required>
+              <span>I consent to DRISHTI using these details to respond to my enquiry.</span>
+            </label>
+            <p class="hint mb-md">Please do not include passwords, sensitive personal information or confidential documents.</p>
+            <button type="submit" class="btn btn-primary">Send enquiry &rarr;</button>
+          </form>
+
+          <p class="mt-sm"><a href="terms-privacy.html#privacy" class="small">Read our Privacy Policy</a></p>
+        </section>
+      </div>
+
+      <div class="cta-band">
+        <div>
+          <strong>Need advice on a legal question?</strong>
+          <p>Platform support cannot provide legal advice. Book an independent advisor through Legal Consultation.</p>
+        </div>
+        <a href="legal-consultation.html" class="btn">Find a legal advisor</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer (loaded from js/layout.js) -->
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <!-- Scripts -->
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

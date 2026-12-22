@@ -1,0 +1,118 @@
+// Sidebar tabs shown on every signed-in page
+const WORKSPACE_TABS = [
+  { id: "home", href: "home.html", icon: "icon-home", label: "Home" },
+  { id: "dashboard", href: "dashboard.html", icon: "icon-chart", label: "Dashboard" },
+  { id: "new-assessment", href: "new-assessment.html", icon: "icon-upload", label: "New assessment" },
+  { id: "assessment-history", href: "assessment-history.html", icon: "icon-history", label: "Assessment history" },
+  { id: "ai-suggestions", href: "ai-suggestions.html", icon: "icon-chat", label: "AI Suggestions" },
+  { id: "legal-consultation", href: "legal-consultation.html", icon: "icon-scale", label: "Legal Consultation" }
+];
+
+// Bottom links in the sidebar
+const WORKSPACE_BOTTOM_LINKS = [
+  { id: "profile-settings", href: "profile-settings.html", icon: "icon-gear", label: "Profile & Settings" },
+  { id: "contact", href: "contact.html", icon: "icon-help", label: "Help & support" }
+];
+
+const DRISHTI_LOGO_SRC = "assets/drishti_logo.png";
+const DRISHTI_LOGO_ALT = "DRISHTI – Digital Regulatory Intelligence System for Holistic Insights";
+
+function buildLogoLink(href) {
+  return (
+    '<a href="' + href + '" class="logo">' +
+      '<img src="' + DRISHTI_LOGO_SRC + '" alt="' + DRISHTI_LOGO_ALT + '" class="logo-img">' +
+    "</a>"
+  );
+}
+
+// Build navigation links HTML from a tab list
+function buildNavLinks(tabs, activePage) {
+  let html = "";
+  for (let i = 0; i < tabs.length; i++) {
+    const tab = tabs[i];
+    const activeClass = tab.id === activePage ? ' class="active"' : "";
+    html += '<a href="' + tab.href + '"' + activeClass + '>';
+    html += '<span class="icon ' + tab.icon + '"></span>' + tab.label;
+    html += "</a>";
+  }
+  return html;
+}
+
+// Fill sidebar and topbar for signed-in workspace pages
+function loadWorkspaceLayout() {
+  const activePage = document.body.getAttribute("data-page") || "";
+  const crumb = document.body.getAttribute("data-crumb") || "Workspace";
+  const workspaceName = "Northstar Technologies";
+  const userName = localStorage.getItem("drishti_user_name") || "Ananya Sharma";
+
+  const sidebar = document.getElementById("app-sidebar");
+  if (sidebar) {
+    sidebar.innerHTML =
+      buildLogoLink("home.html") +
+      '<div class="workspace">Workspace<strong>' + workspaceName + "</strong></div>" +
+      '<nav class="nav">' + buildNavLinks(WORKSPACE_TABS, activePage) + "</nav>" +
+      '<div class="sidebar-bottom">' +
+        buildNavLinks(WORKSPACE_BOTTOM_LINKS, activePage) +
+        '<div class="private-note"><strong>Private by design</strong>Your documents stay within your workspace.</div>' +
+      "</div>";
+  }
+
+  const topbar = document.getElementById("app-topbar");
+  if (topbar) {
+    topbar.innerHTML =
+      '<div class="crumbs">Workspace / <span>' + crumb + "</span></div>" +
+      '<div class="topbar-right">' +
+        '<form class="topbar-search" id="topbar-search-form">' +
+          '<span class="icon icon-search"></span>' +
+          '<input type="text" name="q" placeholder="Search workspace">' +
+        "</form>" +
+        '<a href="contact.html">Support</a>' +
+        '<a href="profile-settings.html" class="user">' + userName + " &#9662;</a>" +
+      "</div>";
+
+    const searchForm = document.getElementById("topbar-search-form");
+    if (searchForm) {
+      searchForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        const q = searchForm.querySelector('input[name="q"]').value.trim();
+        if (q) {
+          window.location.href = "assessment-history.html?q=" + encodeURIComponent(q);
+        } else {
+          window.location.href = "assessment-history.html";
+        }
+      });
+    }
+  }
+}
+
+// Fill header and footer for public pages
+function loadPublicLayout() {
+  const header = document.getElementById("site-header");
+  if (header) {
+    header.innerHTML =
+      buildLogoLink("index.html") +
+      '<nav class="site-nav">' +
+        '<a href="index.html">Home</a>' +
+        '<a href="about.html">About</a>' +
+        '<a href="contact.html">Contact</a>' +
+        '<a href="index.html" class="btn">Log in</a>' +
+        '<a href="new-assessment.html" class="btn btn-primary">Start an assessment</a>' +
+      "</nav>";
+  }
+
+  const footer = document.getElementById("site-footer");
+  if (footer) {
+    footer.innerHTML =
+      '<div class="footer-brand">' +
+        buildLogoLink("index.html") +
+        "<span>AI assistance. Human judgement.</span>" +
+      "</div>" +
+      "<nav>" +
+        '<a href="index.html">Home</a>' +
+        '<a href="about.html">About</a>' +
+        '<a href="contact.html">Contact</a>' +
+        '<a href="terms-privacy.html">Terms &amp; Privacy</a>' +
+      "</nav>" +
+      '<p class="footer-copy">&copy; 2026 DRISHTI. All rights reserved. &middot; Concept interface with illustrative content.</p>';
+  }
+}

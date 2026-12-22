@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New assessment | DRISHTI</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="new-assessment" data-crumb="Upload assessment">
+  <div class="app">
+
+    <!-- Sidebar  -->
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <!-- Main Area -->
+    <div class="main">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="content">
+
+        <div class="page-header">
+          <div>
+            <div class="eyebrow">New assessment</div>
+            <h1>Start with your document</h1>
+            <p>Choose your source and assessment scope. Your documents remain private.</p>
+          </div>
+        </div>
+
+        <!-- Steps Bar -->
+        <div class="steps">
+          <span>01 Upload &amp; scope</span>
+          <span>&rarr; 02 AI-assisted analysis</span>
+          <span>&rarr; 03 Review report</span>
+        </div>
+
+        <div class="grid-2">
+          <!-- Left Column: Assessment Form -->
+          <form class="stack" id="new-assessment-form" enctype="multipart/form-data">
+
+            <!-- Step 1: Source -->
+            <section class="card">
+              <h2>1. Add a source</h2>
+              <div class="tabs-simple">
+                <button type="button" class="on" data-source-tab="upload">Upload document</button>
+                <button type="button" data-source-tab="url">Website URL</button>
+              </div>
+
+              <div id="source-upload-panel">
+                <div class="dropzone" id="assessment-dropzone">
+                  <span class="icon icon-upload"></span>
+                  <strong>Drag and drop your document here</strong>
+                  <p>PDF or TXT &middot; Up to 20 MB &middot; English language</p>
+                  <input type="file" id="assessment-file-input" name="file" accept=".pdf,.txt" hidden>
+                  <button type="button" class="btn" id="browse-files-btn">Browse files</button>
+                </div>
+
+                <div class="file-box" id="selected-file-box">
+                  <div class="row">
+                    <b id="selected-file-name">Privacy_Policy_v3.2.pdf</b>
+                    <span id="selected-file-meta">2.4 MB &middot; 100%</span>
+                  </div>
+                  <div class="progress progress-navy"><div style="width:100%"></div></div>
+                  <div class="ok">&#10003; Upload complete &middot; 18 pages ready for analysis</div>
+                </div>
+              </div>
+
+              <div class="field hidden" id="source-url-panel">
+                <label for="url">Or assess a public website</label>
+                <input type="url" id="url" name="source_url" value="https://northstar.example/privacy">
+                <p class="hint">Only publicly accessible pages are assessed. No login credentials required.</p>
+              </div>
+            </section>
+
+            <!-- Step 2: Scope -->
+            <section class="card">
+              <h2 class="mb-md">2. Define your scope</h2>
+              <div class="form-row">
+                <div class="field">
+                  <label for="aname">Assessment name</label>
+                  <input type="text" id="aname" name="name" value="Privacy Policy v3.2" required>
+                </div>
+                <div class="field">
+                  <label for="industry">Industry</label>
+                  <select id="industry" name="industry">
+                    <option value="Technology & SaaS">Technology &amp; SaaS</option>
+                    <option value="Healthcare">Healthcare</option>
+                    <option value="Finance">Finance</option>
+                    <option value="Education">Education</option>
+                  </select>
+                </div>
+              </div>
+
+              <span class="field-label">Regulatory frameworks</span>
+              <div class="field">
+                <label class="chip"><input type="checkbox" name="frameworks" value="DPDP" checked><span>DPDP</span></label>
+                <label class="chip"><input type="checkbox" name="frameworks" value="IT Rules" checked><span>IT Rules</span></label>
+                <label class="chip"><input type="checkbox" name="frameworks" value="CERT-In" checked><span>CERT-In</span></label>
+                <label class="chip"><input type="checkbox" name="frameworks" value="MeitY" checked><span>MeitY</span></label>
+                <label class="chip"><input type="checkbox" name="frameworks" value="Digital India" checked><span>Digital India</span></label>
+                <p class="hint">We assess policy evidence, not the implementation of operational controls.</p>
+              </div>
+
+              <div class="button-row">
+                <button type="submit" class="btn btn-primary">Run assessment &rarr;</button>
+                <a href="home.html" class="btn">Cancel</a>
+              </div>
+            </section>
+          </form>
+
+          <!-- Right Column: Info Cards -->
+          <div class="stack">
+            <section class="card info-list">
+              <h2>From document to direction</h2>
+              <h4>01 Extract evidence</h4>
+              <p>We identify relevant clauses and map them to your selected frameworks.</p>
+              <h4>02 Highlight gaps</h4>
+              <p>Each finding includes a status, source reference and a suggested next step.</p>
+              <h4>03 Review together</h4>
+              <p>Validate AI findings or request independent legal interpretation.</p>
+            </section>
+
+            <section class="card">
+              <h2>Your data stays yours</h2>
+              <p class="card-note mt-xs">Encrypted in transit and at rest. Documents are not used to train shared AI models.</p>
+              <a href="profile-settings.html" class="small">Manage retention in Settings &rarr;</a>
+            </section>
+
+            <div class="notice">
+              <strong>Human judgement matters</strong>
+              AI may miss context or misinterpret language. Always verify findings before making compliance decisions.
+            </div>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

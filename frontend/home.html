@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home | DRISHTI</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="home" data-crumb="Home">
+  <div class="app">
+
+    <!-- Sidebar  -->
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <!-- Main Area -->
+    <div class="main">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="content">
+
+        <div class="page-header">
+          <div>
+            <div class="eyebrow" id="home-org">Northstar Technologies</div>
+            <h1 id="home-greeting">Good morning, Ananya</h1>
+            <p>Here's what needs your attention today.</p>
+          </div>
+          <a href="new-assessment.html" class="btn btn-primary">New assessment</a>
+        </div>
+
+        <!-- Hero Banner -->
+        <section class="hero-banner">
+          <h2>A clearer view of your privacy obligations.</h2>
+          <p id="home-hero-text">Your team has reviewed 24 assessments. Resolve 7 pending checks to keep work moving.</p>
+          <a href="dashboard.html" class="btn">View dashboard</a>
+          <span class="small" id="home-last-date">Last assessment &middot; 02 Dec 2026</span>
+        </section>
+
+        <!-- Quick Actions -->
+        <section class="grid-3">
+          <div class="card action-card">
+            <h3>Start an assessment</h3>
+            <p>Upload a document or review a website against your chosen regulations.</p>
+            <a href="new-assessment.html">Upload document &rarr;</a>
+          </div>
+          <div class="card action-card">
+            <h3>Ask DRISHTI AI</h3>
+            <p>Explore evidence, understand findings and draft your next steps.</p>
+            <a href="ai-suggestions.html">Open AI Suggestions &rarr;</a>
+          </div>
+          <div class="card action-card">
+            <h3>Speak to a legal advisor</h3>
+            <p>Get independent professional advice on matters needing interpretation.</p>
+            <a href="legal-consultation.html">Find an advisor &rarr;</a>
+          </div>
+        </section>
+
+        <!-- Needs Review -->
+        <section class="card mt-lg">
+          <div class="card-head">
+            <h2>Needs your review</h2>
+            <span class="small muted" id="home-open-count">7 open checks</span>
+          </div>
+          <div id="home-review-list">
+            <div class="review-item">
+              <div>
+                <strong>Confirm cross-border transfer safeguards</strong>
+                <small>Vendor DPA &mdash; CloudSync &middot; GDPR Article 46</small>
+              </div>
+              <a href="assessment-report.html?id=DR-2026-023" class="btn">Review finding</a>
+            </div>
+            <div class="review-item">
+              <div>
+                <strong>Verify retention schedule ownership</strong>
+                <small>Privacy Policy v3.2 &middot; DPDP Act, Section 8</small>
+              </div>
+              <a href="assessment-report.html?id=DR-2026-024" class="btn">Review finding</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- Recent Assessments -->
+        <section class="card mt-lg">
+          <div class="card-head">
+            <h2>Recent assessments</h2>
+            <a href="assessment-history.html" class="small">View all history &rarr;</a>
+          </div>
+          <table class="table">
+            <thead>
+              <tr><th>Assessment</th><th>Last updated</th><th>Status</th><th>Coverage</th><th></th></tr>
+            </thead>
+            <tbody id="home-recent-body">
+              <tr>
+                <td><strong>Privacy Policy v3.2</strong><small>Website policy &middot; GDPR, DPDP Act</small></td>
+                <td>02 Dec 2026</td>
+                <td><span class="badge badge-partial">Partially Addressed</span></td>
+                <td class="coverage">77%</td>
+                <td><a href="assessment-report.html?id=DR-2026-024">View &rarr;</a></td>
+              </tr>
+              <tr>
+                <td><strong>Vendor DPA &mdash; CloudSync</strong><small>Data processing agreement &middot; GDPR</small></td>
+                <td>01 Dec 2026</td>
+                <td><span class="badge badge-manual">Requires Manual Review</span></td>
+                <td class="coverage">68%</td>
+                <td><a href="assessment-report.html?id=DR-2026-023">View &rarr;</a></td>
+              </tr>
+              <tr>
+                <td><strong>Employee Privacy Notice</strong><small>HR policy &middot; DPDP Act</small></td>
+                <td>28 Nov 2026</td>
+                <td><span class="badge badge-addressed">Addressed</span></td>
+                <td class="coverage">94%</td>
+                <td><a href="assessment-report.html?id=DR-2026-022">View &rarr;</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,262 @@
+:root {
+  --navy: #122a4b;
+  --navy-hover: #1c3a66;
+  --blue: #2f5a8a;
+  --text: #1f2f48;
+  --muted: #5b6b82;
+  --border: #e1e6ee;
+  --bg: #f3f5f9;
+  --white: #ffffff;
+  --tint: #e8eef6;
+  --error-bg: #fbe6e4;
+  --error-text: #a0322b;
+  --radius: 8px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+a {
+  color: var(--blue);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+.hidden {
+  display: none;
+}
+
+/* Header */
+.admin-header {
+  background: var(--white);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 6vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+}
+
+.logo-img {
+  display: block;
+  height: 48px;
+  width: auto;
+  max-width: 230px;
+  object-fit: contain;
+}
+
+.admin-nav {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.admin-nav a {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.admin-nav a:hover {
+  color: var(--navy);
+  text-decoration: none;
+}
+
+/* Main Login Card */
+.admin-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 6vw;
+}
+
+.admin-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 32px;
+}
+
+.admin-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--blue);
+  margin-bottom: 6px;
+}
+
+.admin-card h1 {
+  font-size: 26px;
+  line-height: 1.25;
+  color: var(--navy);
+  margin-bottom: 8px;
+}
+
+.admin-subtitle {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 22px;
+}
+
+.admin-alert {
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--error-bg);
+  color: var(--error-text);
+  margin-bottom: 18px;
+}
+
+.field {
+  margin-bottom: 16px;
+}
+
+label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--navy);
+  margin-bottom: 6px;
+}
+
+input[type="email"],
+input[type="password"],
+input[type="text"] {
+  width: 100%;
+  height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--white);
+}
+
+input:focus {
+  outline: 2px solid var(--tint);
+  border-color: var(--blue);
+}
+
+.remember-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-bottom: 20px;
+  cursor: pointer;
+}
+
+.remember-row input {
+  accent-color: var(--navy);
+}
+
+.btn-primary {
+  width: 100%;
+  padding: 12px 18px;
+  background: var(--navy);
+  color: var(--white);
+  border: none;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--navy-hover);
+}
+
+.btn-primary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.admin-note {
+  margin-top: 20px;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* Footer */
+.admin-footer {
+  background: var(--white);
+  border-top: 1px solid var(--border);
+  padding: 20px 6vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.admin-footer div {
+  display: flex;
+  gap: 20px;
+}
+
+@media (max-width: 900px) {
+  .admin-main {
+    padding: 36px 20px;
+  }
+}
+
+@media (max-width: 600px) {
+  .admin-header {
+    flex-direction: column;
+    padding: 16px 20px;
+  }
+
+  .logo-img {
+    height: 40px;
+    max-width: 190px;
+  }
+
+  .admin-card {
+    padding: 22px 18px;
+  }
+
+  .admin-card h1 {
+    font-size: 22px;
+  }
+
+  .admin-footer {
+    flex-direction: column;
+    text-align: center;
+  }
+}
