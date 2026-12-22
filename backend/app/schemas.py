@@ -1,0 +1,87 @@
+from typing import Optional
+import re
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+
+# Signup
+class SignupRequest(BaseModel):
+    full_name: str
+    organisation: str
+    industry: str
+    email: EmailStr
+    password: str = Field(min_length=8)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value):
+
+        if not re.search(r"[A-Z]", value):
+            raise ValueError("Password must contain an uppercase letter")
+
+        if not re.search(r"[a-z]", value):
+            raise ValueError("Password must contain a lowercase letter")
+
+        if not re.search(r"[0-9]", value):
+            raise ValueError("Password must contain a number")
+
+        if not re.search(r"[^A-Za-z0-9]", value):
+            raise ValueError("Password must contain a special character")
+
+        return value
+
+
+# Login
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class AdminLoginRequest(LoginRequest):
+    otp_code: Optional[str] = None
+
+
+class LegalLoginRequest(LoginRequest):
+    bar_id: Optional[str] = None
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class VerifyOTPRequest(BaseModel):
+    email: EmailStr
+    otp: str = Field(min_length=6, max_length=6)
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    new_password: str = Field(min_length=8)
+    confirm_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_password(cls, value):
+        if not re.search(r"[A-Z]", value):
+            raise ValueError("Password must contain an uppercase letter")
+
+        if not re.search(r"[a-z]", value):
+            raise ValueError("Password must contain a lowercase letter")
+
+        if not re.search(r"[0-9]", value):
+            raise ValueError("Password must contain a number")
+
+        if not re.search(r"[^A-Za-z0-9]", value):
+            raise ValueError("Password must contain a special character")
+
+        return value
+
+    @field_validator("confirm_password")
+    @classmethod
+    def passwords_must_match(cls, value, info):
+        if info.data.get("new_password") != value:
+            raise ValueError("Passwords do not match")
+
+        return value
+
+
+# class admin_login(BaseModel):
