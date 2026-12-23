@@ -4,6 +4,18 @@ const SIGNUP_API = (typeof API_URL !== "undefined") ? API_URL : "http://127.0.0.
 // PASSWORD VALIDATION
 // ---------------------------------
 
+const fullNameInput = document.getElementById("full-name");
+if (fullNameInput) {
+    fullNameInput.addEventListener("input", function() {
+        const start = this.selectionStart;
+        const end = this.selectionEnd;
+        this.value = this.value.toUpperCase();
+        if (start !== null && end !== null) {
+            this.setSelectionRange(start, end);
+        }
+    });
+}
+
 const passwordInput = document.getElementById("signup-password");
 
 function passwordRules(password) {
@@ -77,11 +89,20 @@ document.getElementById("signup").addEventListener("submit", async function(even
     const messageEl = document.getElementById("signup-message");
 
     // Get values from signup form
-    const full_name = document.getElementById("full-name").value.trim();
+    const full_name = document.getElementById("full-name").value.trim().toUpperCase();
     const organisation = document.getElementById("organisation").value.trim();
     const industry = document.getElementById("industry").value;
     const email = document.getElementById("signup-email").value.trim();
     const password = document.getElementById("signup-password").value;
+
+    messageEl.className = "form-message";
+    messageEl.textContent = "";
+
+    if (!isValidGmail(email)) {
+        messageEl.textContent = "Please enter a valid @gmail.com email address.";
+        messageEl.className = "form-message show error";
+        return;
+    }
 
     if (!isPasswordValid(passwordRules(password))) {
         messageEl.textContent = "Password does not meet all requirements listed above.";
@@ -118,6 +139,7 @@ document.getElementById("signup").addEventListener("submit", async function(even
             loginMsg.textContent = "Account created successfully! Check your email for a welcome note, then log in.";
             loginMsg.className = "form-message show success";
             document.getElementById("signup").reset();
+            passwordInput.dispatchEvent(new Event("input"));
         } else {
             const detail = result.detail;
             const text = typeof detail === "string"

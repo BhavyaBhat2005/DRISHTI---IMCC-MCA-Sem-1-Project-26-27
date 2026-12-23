@@ -87,6 +87,30 @@ function authErrorText(result) {
 }
 
 
+function isValidGmail(email) {
+    return /^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test((email || "").trim());
+}
+
+// Toggle password visibility (eye icon)
+document.querySelectorAll(".toggle-password").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+        const input = document.getElementById(this.getAttribute("data-target"));
+        if (!input) return;
+
+        const isHidden = input.type === "password";
+        input.type = isHidden ? "text" : "password";
+
+        const eyeOpen = this.querySelector(".eye-open");
+        const eyeClosed = this.querySelector(".eye-closed");
+        if (eyeOpen && eyeClosed) {
+            eyeOpen.style.display = isHidden ? "none" : "block";
+            eyeClosed.style.display = isHidden ? "block" : "none";
+        }
+        this.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+        this.setAttribute("title", isHidden ? "Hide password" : "Show password");
+    });
+});
+
 // ---------------------------------
 // FORGOT PASSWORD NAVIGATION
 // ---------------------------------
@@ -164,6 +188,11 @@ document.getElementById("send-otp-form").addEventListener("submit", async functi
 
     resetEmail = document.getElementById("reset-email").value.trim();
     clearAuthMessage("otp-request-message");
+
+    if (!isValidGmail(resetEmail)) {
+        showAuthMessage("otp-request-message", "Please enter a valid @gmail.com email address.", "error");
+        return;
+    }
 
     const submitBtn = this.querySelector('button[type="submit"]');
     submitBtn.disabled = true;

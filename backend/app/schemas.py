@@ -23,10 +23,22 @@ class SignupRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8)
 
-    @field_validator("full_name", "organisation")
+    @field_validator("full_name")
     @classmethod
-    def normalize_display_names(cls, value):
+    def normalize_full_name(cls, value):
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("organisation")
+    @classmethod
+    def normalize_organisation(cls, value):
         return _smart_title(value.strip()) if isinstance(value, str) else value
+
+    @field_validator("email")
+    @classmethod
+    def validate_gmail(cls, value):
+        if not str(value).lower().endswith("@gmail.com"):
+            raise ValueError("Please use a valid @gmail.com email address")
+        return value
 
     @field_validator("password")
     @classmethod
@@ -51,6 +63,15 @@ class SignupRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+
+
+class UserLoginRequest(LoginRequest):
+    @field_validator("email")
+    @classmethod
+    def validate_gmail(cls, value):
+        if not str(value).lower().endswith("@gmail.com"):
+            raise ValueError("Please use a valid @gmail.com email address")
+        return value
 
 
 class AdminLoginRequest(LoginRequest):
@@ -107,9 +128,14 @@ class ProfileUpdateRequest(BaseModel):
     industry: Optional[str] = Field(default="", max_length=100)
     phone: Optional[str] = Field(default=None, max_length=20)
 
-    @field_validator("full_name", "organisation")
+    @field_validator("full_name")
     @classmethod
-    def normalize_display_names(cls, value):
+    def normalize_full_name(cls, value):
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("organisation")
+    @classmethod
+    def normalize_organisation(cls, value):
         return _smart_title(value.strip()) if isinstance(value, str) else value
 
 

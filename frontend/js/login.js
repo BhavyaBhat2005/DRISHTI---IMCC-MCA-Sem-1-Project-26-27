@@ -12,6 +12,12 @@ document.getElementById("login").addEventListener("submit", async function (even
     messageEl.className = "form-message";
     messageEl.textContent = "";
 
+    if (!isValidGmail(email)) {
+        messageEl.textContent = "Please enter a valid @gmail.com email address.";
+        messageEl.className = "form-message show error";
+        return;
+    }
+
     const submitBtn = this.querySelector('button[type="submit"]');
     submitBtn.disabled = true;
     submitBtn.textContent = "Logging in...";
