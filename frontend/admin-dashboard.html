@@ -107,6 +107,32 @@
               </table>
             </div>
           </div>
+
+          <div class="card mt-lg">
+            <div class="card-top">
+              <div>
+                <h2>AI Findings: Rule &amp; Clause Hotspots</h2>
+                <p class="small muted">Checks most frequently marked <b>Not Identified</b> or <b>Requires Manual Review</b> across user policies &mdash; review or refine these rules in Regulatory Database.</p>
+              </div>
+              <span class="badge" id="admin-pending-clauses-badge">0 pending clauses</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Check / Rule</th>
+                    <th>Category</th>
+                    <th>Framework</th>
+                    <th>Not Identified</th>
+                    <th>Manual Review</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-ai-hotspots-tbody">
+                  <tr><td colspan="5" class="small muted">Loading AI insights...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- Users & Uploaded Files Section -->

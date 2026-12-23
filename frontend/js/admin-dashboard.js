@@ -63,6 +63,7 @@ async function loadOverview() {
   document.getElementById("kpi-clauses-sub").textContent = data.active_clauses + " approved clauses";
   document.getElementById("kpi-reviews").textContent = data.pending_reviews;
   document.getElementById("kpi-source-sub").textContent = data.source_docs + " source PDFs stored";
+  loadAiInsights();
 
   const tbody = document.getElementById("admin-events-tbody");
   if (!tbody) return;
@@ -455,6 +456,35 @@ loadOverview();
 loadUsersAndFiles();
 loadRegulatoryDocs();
 loadAuditLogs();
+
+async function loadAiInsights() {
+  const data = await getJson("/admin/ai-insights", ADMIN_TOKEN_KEY);
+  if (!data || handleUnauthorized(data)) return;
+
+  const badge = document.getElementById("admin-pending-clauses-badge");
+  if (badge) badge.textContent = data.pending_clauses + " pending clauses";
+
+  const tbody = document.getElementById("admin-ai-hotspots-tbody");
+  if (!tbody) return;
+
+  const rows = data.gap_hotspots || [];
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="small muted">No unmatched or manual-review hotspots recorded yet.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows.map(function (r) {
+    return (
+      "<tr>" +
+        "<td><strong>" + esc(r.check_title) + "</strong></td>" +
+        "<td>" + esc(r.category) + "</td>" +
+        "<td>" + esc(r.framework_hint || "-") + "</td>" +
+        "<td>" + r.not_identified_count + "</td>" +
+        "<td>" + r.manual_review_count + "</td>" +
+      "</tr>"
+    );
+  }).join("");
+}
 
 function openEditDocCard(doc) {
   const card = document.getElementById("admin-edit-doc-card");

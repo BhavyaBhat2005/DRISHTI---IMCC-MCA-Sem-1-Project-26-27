@@ -191,4 +191,9 @@ class ConsultationCreateRequest(BaseModel):
     time_slot: Optional[str] = None
 
 
+class AIQuestionRequest(BaseModel):
+    question: str = Field(min_length=2, max_length=1000)
+    assessment_id: Optional[int] = None
+
+
 # class admin_login(BaseModel):

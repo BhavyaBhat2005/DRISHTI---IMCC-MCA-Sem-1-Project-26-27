@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, Response
 import psycopg
 from psycopg.rows import dict_row
 
+from app.ai_assistant import build_restricted_answer, rank_relevant_items
 from app.auth import create_access_token, get_current_payload, require_role
 from app.compliance_engine import (
     fetch_framework_catalog,
@@ -41,6 +42,7 @@ from app.payments import (
 )
 from app.report_pdf import generate_assessment_pdf_bytes
 from app.schemas import (
+    AIQuestionRequest,
     AdminClauseCreate,
     AdminClauseUpdate,
     AdminLoginRequest,
@@ -2470,4 +2472,118 @@ def list_my_consultations(payload: dict = Depends(get_current_payload)):
             }
             for r in rows
         ]
+    }
+
+
+@app.post("/ai/ask")
+def ask_drishti_ai(
+    data: AIQuestionRequest,
+    payload: dict = Depends(get_current_payload),
+):
+    user_id = int(payload.get("sub"))
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            if data.assessment_id:
+                cursor.execute(
+                    """
+                    SELECT id, name, filename, coverage_percent, frameworks, page_count
+                    FROM assessments
+                    WHERE id = %s AND user_id = %s
+                    """,
+                    (data.assessment_id, user_id),
+                )
+            else:
+                cursor.execute(
+                    """
+                    SELECT id, name, filename, coverage_percent, frameworks, page_count
+                    FROM assessments
+                    WHERE user_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    (user_id,),
+                )
+            assessment = cursor.fetchone()
+
+            findings = []
+            if assessment:
+                cursor.execute(
+                    """
+                    SELECT id, category, title, page_no, section_no, framework_hint,
+                           status, manual_review, evidence_text, gap_description, recommendation
+                    FROM findings
+                    WHERE assessment_id = %s AND user_id = %s
+                    ORDER BY id
+                    """,
+                    (assessment["id"], user_id),
+                )
+                findings = cursor.fetchall()
+
+            cursor.execute(
+                """
+                SELECT rr.id, rr.clause_no, rr.clause, rr.category, rf.framework_name
+                FROM regulatory_requirements rr
+                JOIN regulation_documents rd ON rd.id = rr.reg_id
+                LEFT JOIN regulatory_frameworks rf ON rf.id = rd.framework_id
+                WHERE rr.is_deleted = FALSE
+                  AND rr.approval_status = 'approved'
+                  AND rd.is_deleted = FALSE
+                  AND rd.status = 'active'
+                ORDER BY rr.id
+                LIMIT 120
+                """
+            )
+            clauses = cursor.fetchall()
+
+    matched_findings, matched_clauses = rank_relevant_items(data.question, findings, clauses)
+    result = build_restricted_answer(data.question, assessment, matched_findings, matched_clauses)
+
+    return {
+        "in_scope": result["in_scope"],
+        "mode": result["mode"],
+        "headline": result["headline"],
+        "answer": result["answer"],
+        "steps": result["steps"],
+        "references": result["references"],
+        "assessment": assessment,
+        "findings": matched_findings if result["in_scope"] else [],
+        "clauses": matched_clauses if result["in_scope"] else [],
+    }
+
+
+@app.get("/admin/ai-insights")
+def admin_ai_insights(payload: dict = Depends(require_role("admin"))):
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT
+                    COALESCE(title, category, 'Unnamed Check') AS check_title,
+                    COALESCE(category, 'General') AS category,
+                    COALESCE(framework_hint, '') AS framework_hint,
+                    COUNT(*) FILTER (WHERE status = 'Not Identified') AS not_identified_count,
+                    COUNT(*) FILTER (WHERE status = 'Requires Manual Review' OR manual_review = TRUE) AS manual_review_count,
+                    COUNT(*) AS total_hits
+                FROM findings
+                WHERE status IN ('Not Identified', 'Requires Manual Review') OR manual_review = TRUE
+                GROUP BY check_title, category, framework_hint
+                ORDER BY (COUNT(*) FILTER (WHERE status = 'Not Identified') + COUNT(*) FILTER (WHERE status = 'Requires Manual Review' OR manual_review = TRUE)) DESC, total_hits DESC
+                LIMIT 10
+                """
+            )
+            hotspots = cursor.fetchall()
+
+            cursor.execute(
+                """
+                SELECT COUNT(*) AS pending_clauses
+                FROM regulatory_requirements
+                WHERE is_deleted = FALSE AND approval_status = 'pending'
+                """
+            )
+            pending_row = cursor.fetchone() or {"pending_clauses": 0}
+
+    return {
+        "gap_hotspots": hotspots,
+        "pending_clauses": int(pending_row["pending_clauses"]),
     }

@@ -976,6 +976,13 @@ const aiChatForm = document.getElementById("ai-chat-form");
 if (aiChatForm) {
   const questionInput = document.getElementById("ai-question-input");
   const chips = document.querySelectorAll("[data-prompt]");
+  const assessSelect = document.getElementById("ai-assessment-select");
+  const titleEl = document.getElementById("ai-assessment-title");
+  const metaEl = document.getElementById("ai-assessment-meta");
+  const threadEl = document.getElementById("ai-chat-thread");
+  const evidenceBodyEl = document.getElementById("ai-evidence-body");
+  const referencesBodyEl = document.getElementById("ai-references-body");
+  const reportLinkEl = document.getElementById("ai-report-link");
 
   for (let i = 0; i < chips.length; i++) {
     chips[i].addEventListener("click", function () {
@@ -984,14 +991,144 @@ if (aiChatForm) {
     });
   }
 
-  aiChatForm.addEventListener("submit", function (event) {
+  function renderAiContextSidebar(assessment, findings, clauses) {
+    if (assessment) {
+      if (titleEl) titleEl.textContent = assessment.name;
+      if (metaEl) {
+        const fws = (assessment.frameworks || []).join(", ") || "DRISHTI";
+        metaEl.textContent = fws + " · " + (assessment.coverage_percent ?? 0) + "% coverage · " + (assessment.page_count || 0) + " pages";
+      }
+      if (reportLinkEl) reportLinkEl.href = "assessment-report.html?id=" + encodeURIComponent(assessment.id);
+    }
+
+    if (evidenceBodyEl) {
+      if (findings && findings.length) {
+        const f = findings[0];
+        evidenceBodyEl.innerHTML =
+          '<div class="eyebrow eyebrow-muted">Top related finding</div>' +
+          '<h3 class="mt-xs mb-xs">' + escapeHtml(f.title || f.category) + "</h3>" +
+          '<span class="' + getBadgeClass(f.status) + '">' + escapeHtml(f.status) + "</span>" +
+          '<div class="kv mt-md"><small>Location</small><b>' + (f.page_no ? "Page " + f.page_no : "Full document") + (f.section_no ? " · " + escapeHtml(f.section_no) : "") + "</b></div>" +
+          '<p class="small muted mt-xs">' + escapeHtml(f.evidence_text || f.gap_description || "") + "</p>";
+      } else {
+        evidenceBodyEl.innerHTML = '<p class="small muted">No matching findings loaded yet.</p>';
+      }
+    }
+
+    if (referencesBodyEl) {
+      if (clauses && clauses.length) {
+        referencesBodyEl.innerHTML = clauses.slice(0, 4).map(function (c) {
+          return '<div class="kv"><b>' + escapeHtml((c.framework_name || "Regulation") + " · " + (c.clause_no || "Clause")) + "</b><small>" + escapeHtml((c.clause || "").slice(0, 140)) + "</small></div>";
+        }).join("");
+      } else {
+        referencesBodyEl.innerHTML = '<p class="small muted">Matched statutory clauses will appear here.</p>';
+      }
+    }
+  }
+
+  (async function () {
+    if (!requireWorkspaceAuth()) return;
+
+    const listData = await getJson("/assessments");
+    if (!listData || listData._unauthorized) return;
+
+    const items = listData.assessments || [];
+    const params = new URLSearchParams(window.location.search);
+    const urlId = params.get("id");
+
+    if (assessSelect) {
+      if (items.length) {
+        assessSelect.innerHTML = items.map(function (a) {
+          return '<option value="' + a.id + '">' + escapeHtml(a.name) + "</option>";
+        }).join("");
+        if (urlId) assessSelect.value = urlId;
+      } else {
+        assessSelect.innerHTML = '<option value="">No assessments uploaded yet</option>';
+      }
+    }
+
+    const activeId = (assessSelect && assessSelect.value) || (items[0] && items[0].id);
+    if (activeId) {
+      const detail = await getJson("/assessments/" + activeId);
+      if (detail && !detail._unauthorized) {
+        renderAiContextSidebar(detail.assessment, detail.findings || [], []);
+      }
+    }
+  })();
+
+  if (assessSelect) {
+    assessSelect.addEventListener("change", async function () {
+      if (!assessSelect.value) return;
+      const detail = await getJson("/assessments/" + assessSelect.value);
+      if (detail && !detail._unauthorized) {
+        renderAiContextSidebar(detail.assessment, detail.findings || [], []);
+      }
+    });
+  }
+
+  aiChatForm.addEventListener("submit", async function (event) {
     event.preventDefault();
+    if (!requireWorkspaceAuth()) return;
+
     const question = questionInput.value.trim();
     if (!question) {
       alert("Please enter a question first.");
       return;
     }
-    alert("AI Q&A endpoint will be connected once an LLM API key is configured.");
+
+    const selectedId = assessSelect ? parseInt(assessSelect.value, 10) : NaN;
+    const nowTime = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+
+    if (threadEl) {
+      threadEl.innerHTML +=
+        '<div class="chat-user"><small>You · ' + escapeHtml(nowTime) + "</small><p>" + escapeHtml(question) + "</p></div>";
+    }
+    questionInput.value = "";
+
+    const submitBtn = aiChatForm.querySelector('button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Thinking...";
+    }
+
+    try {
+      const res = await sendJson("/ai/ask", "POST", {
+        question: question,
+        assessment_id: isNaN(selectedId) ? null : selectedId
+      });
+      if (!res || res._unauthorized) return;
+
+      if (threadEl) {
+        let stepsHtml = "";
+        if (res.steps && res.steps.length) {
+          stepsHtml = "<ul>" + res.steps.map(function (s, idx) {
+            return "<li><strong>" + (idx + 1) + ".</strong> " + escapeHtml(s) + "</li>";
+          }).join("") + "</ul>";
+        }
+        const refsHtml = (res.references && res.references.length)
+          ? '<p class="references">References: ' + escapeHtml(res.references.join(" · ")) + "</p>"
+          : "";
+
+        threadEl.innerHTML +=
+          '<div class="chat-ai">' +
+            '<div class="eyebrow eyebrow-muted">DRISHTI AI · ' + (res.in_scope ? "Evidence-linked response" : "Scope guard") + "</div>" +
+            "<h3>" + escapeHtml(res.headline) + "</h3>" +
+            "<p>" + escapeHtml(res.answer) + "</p>" +
+            stepsHtml +
+            refsHtml +
+          "</div>";
+        threadEl.scrollTop = threadEl.scrollHeight;
+      }
+
+      if (res.in_scope) {
+        renderAiContextSidebar(res.assessment, res.findings, res.clauses);
+      }
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Send ↑";
+      }
+    }
   });
 }
 

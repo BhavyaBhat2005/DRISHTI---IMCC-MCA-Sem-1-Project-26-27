@@ -34,8 +34,15 @@
         <div class="grid-2">
           <!-- Left Column: Chat Card -->
           <section class="card">
-            <h3>Privacy Policy v3.2</h3>
-            <p class="small muted">DR-2026-024 &middot; GDPR + DPDP Act &middot; 18 source pages</p>
+            <div class="card-head">
+              <div>
+                <h3 id="ai-assessment-title">Your Latest Assessment</h3>
+                <p class="small muted" id="ai-assessment-meta">Linked to your Module 1 regulation check</p>
+              </div>
+              <select id="ai-assessment-select" style="max-width:220px;">
+                <option value="">Latest assessment</option>
+              </select>
+            </div>
 
             <div class="chips-row">
               <button type="button" class="chip-btn" data-prompt="Explain retention gaps">Explain retention gaps</button>
@@ -43,36 +50,11 @@
               <button type="button" class="chip-btn" data-prompt="Prioritise next steps">Prioritise next steps</button>
             </div>
 
-            <div class="chat-user">
-              <small>You &middot; 10:42 AM</small>
-              <p>What should I improve in our retention policy?</p>
-            </div>
-
-            <div class="chat-ai">
-              <div class="eyebrow eyebrow-muted">DRISHTI AI &middot; Evidence-linked response</div>
-              <h3>Your retention statement needs more specificity.</h3>
-              <p>The policy explains why data is collected, but does not define how long each category is kept or how deletion is triggered.</p>
-
-              <div class="quote">
-                <span class="quote-text">&ldquo;We retain personal information for as long as necessary to provide our services.&rdquo;</span>
-                <small>[1] Privacy_Policy_v3.2.pdf &middot; Page 12 &middot; Section 8</small>
-              </div>
-
-              <h4>1. Define category-specific retention periods</h4>
-              <p>Document a retention schedule for account, billing and support data. State a period or a clear criterion for each category.</p>
-              <h4>2. Clarify erasure and exceptions</h4>
-              <p>Explain how data is erased after the purpose ends, including legal retention exceptions and backup handling.</p>
-
-              <p class="references">References: GDPR Art. 5(1)(e), Art. 13(2)(a) &middot; DPDP Act, Section 8(7)</p>
-
-              <div class="notice notice-warning">
-                <strong>Requires professional interpretation</strong>
-                Applicable retention duties depend on your processing purposes and sector-specific obligations. A legal advisor should validate the schedule.
-              </div>
-
-              <div class="button-row mt-md">
-                <a href="assessment-report.html" class="btn">Open finding</a>
-                <a href="legal-consultation.html" class="btn">Consult a legal advisor</a>
+            <div id="ai-chat-thread">
+              <div class="chat-ai">
+                <div class="eyebrow eyebrow-muted">DRISHTI AI &middot; Evidence-linked assistant</div>
+                <h3>Ask about your assessment findings</h3>
+                <p>I only answer questions about your DRISHTI privacy policy assessments, compliance gaps, and Indian regulatory requirements (DPDP Act, IT Rules, CERT-In, MeitY, Digital India).</p>
               </div>
             </div>
 
@@ -85,21 +67,19 @@
 
           <!-- Right Column: Evidence and References -->
           <div class="stack">
-            <section class="card side-card">
+            <section class="card side-card" id="ai-evidence-card">
               <h2 class="mb-sm">Evidence &amp; context</h2>
-              <div class="eyebrow eyebrow-muted">Current finding</div>
-              <h3 class="mt-xs mb-xs">RET-04 &middot; Retention periods</h3>
-              <span class="badge badge-partial">Partially Addressed</span>
-              <div class="kv mt-md"><small>Source document</small><b>Privacy_Policy_v3.2.pdf</b></div>
-              <div class="kv"><small>Page 12 &middot; Section 8 &middot; Retention</small></div>
-              <a href="assessment-report.html" class="btn">View source evidence</a>
+              <div id="ai-evidence-body">
+                <p class="small muted">Select or ask about an assessment to view linked evidence.</p>
+              </div>
+              <a href="assessment-report.html" id="ai-report-link" class="btn">View assessment report</a>
             </section>
 
-            <section class="card side-card">
+            <section class="card side-card" id="ai-references-card">
               <h2 class="mb-sm">Regulatory references</h2>
-              <div class="kv"><b>GDPR &middot; Article 5(1)(e)</b><small>Storage limitation principle</small></div>
-              <div class="kv"><b>GDPR &middot; Article 13(2)(a)</b><small>Retention periods or criteria</small></div>
-              <div class="kv"><b>DPDP Act &middot; Section 8(7)</b><small>Erasure when purpose is no longer served, subject to applicable law</small></div>
+              <div id="ai-references-body">
+                <p class="small muted">Matched statutory clauses will appear here.</p>
+              </div>
             </section>
 
             <section class="card side-card">
