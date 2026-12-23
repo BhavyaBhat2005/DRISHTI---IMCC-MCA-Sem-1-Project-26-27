@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import logging
+import os
 from pathlib import Path
 import re
 import secrets
@@ -67,6 +69,42 @@ if str(PROJECT_ROOT) not in sys.path:
 
 app = FastAPI()
 app.include_router(payments_router)
+
+logger = logging.getLogger(__name__)
+
+
+def _ensure_admin_account() -> None:
+    """Seed/refresh the admin account from ADMIN_EMAIL + ADMIN_PASSWORD in .env.
+    Runs at startup so the admin panel always has a working login."""
+    admin_email = (os.getenv("ADMIN_EMAIL") or "").strip()
+    admin_password = os.getenv("ADMIN_PASSWORD") or ""
+    if not admin_email or not admin_password:
+        return
+    try:
+        hashed = bcrypt.hashpw(admin_password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO users (full_name, email, password_hash, role, is_active)
+                    VALUES (%s, %s, %s, 'admin', TRUE)
+                    ON CONFLICT (email) DO UPDATE
+                        SET role = 'admin',
+                            password_hash = EXCLUDED.password_hash,
+                            is_active = TRUE,
+                            updated_at = NOW()
+                    RETURNING user_id
+                    """,
+                    ("DRISHTI Admin", admin_email, hashed),
+                )
+                logger.info("Admin account ensured for %s (user_id=%s)", admin_email, cursor.fetchone()[0])
+    except Exception as exc:
+        logger.warning("Could not ensure admin account: %s", exc)
+
+
+@app.on_event("startup")
+def _startup_seed_admin() -> None:
+    _ensure_admin_account()
 
 app.add_middleware(
     CORSMiddleware,
