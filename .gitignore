@@ -1,6 +1,8 @@
-# Environment variables
+# Environment variables / secrets
 .env
 backend/.env
+*.pem
+*.key
 
 # Virtual environment
 venv/
@@ -10,5 +12,16 @@ backend/venv/
 __pycache__/
 *.pyc
 
-# Editor settings
+# Logs
+*.log
+
+# Editor / IDE settings
 .vscode/
+.vs/
+.idea/
+
+# Node
+node_modules/
+
+# User uploads — reports & source files are stored in Neon (pdf_data / source_file_data)
+uploads/
