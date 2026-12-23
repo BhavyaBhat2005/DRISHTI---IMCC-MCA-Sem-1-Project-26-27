@@ -999,34 +999,130 @@ if (aiChatForm) {
 const consultationForm = document.getElementById("consultation-form");
 if (consultationForm) {
   const advisorSelect = document.getElementById("adv");
-  const advisorCards = document.querySelectorAll(".advisor[data-advisor-id]");
+  const assessmentSelect = document.getElementById("rel");
+  const advisorGrid = document.getElementById("advisor-cards-grid");
+  const historyList = document.getElementById("consultation-history-list");
 
   function selectAdvisor(advisorId) {
-    advisorSelect.value = advisorId;
-    for (let i = 0; i < advisorCards.length; i++) {
-      const card = advisorCards[i];
+    if (advisorSelect) advisorSelect.value = String(advisorId);
+    const cards = document.querySelectorAll(".advisor[data-advisor-id]");
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
       const btn = card.querySelector(".select-advisor-btn");
-      if (card.getAttribute("data-advisor-id") === advisorId) {
+      if (card.getAttribute("data-advisor-id") === String(advisorId)) {
         card.classList.add("is-selected");
-        btn.innerHTML = "Selected advisor &#10003;";
+        if (btn) btn.innerHTML = "Selected advisor &#10003;";
       } else {
         card.classList.remove("is-selected");
-        btn.innerHTML = "View availability &rarr;";
+        if (btn) btn.innerHTML = "View availability &rarr;";
       }
     }
   }
 
-  for (let i = 0; i < advisorCards.length; i++) {
-    advisorCards[i].addEventListener("click", function () {
-      selectAdvisor(this.getAttribute("data-advisor-id"));
+  async function loadConsultationHistory() {
+    if (!historyList) return;
+    const data = await getJson("/consultations");
+    if (!data || data._unauthorized) return;
+
+    const rows = data.consultations || [];
+    if (!rows.length) {
+      historyList.innerHTML = '<p class="small muted">No consultation requests yet. Submit your first request on the left.</p>';
+      return;
+    }
+
+    historyList.innerHTML = rows.map(function (c) {
+      const dt = c.created_at ? new Date(c.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "";
+      const feeText = c.fee_amount ? (" · ₹" + c.fee_amount) : "";
+      return (
+        '<div class="history-item">' +
+          "<small>" + escapeHtml(dt) + "</small>" +
+          "<strong>" + escapeHtml(c.assessment_name) + "</strong>" +
+          "<small>" + escapeHtml(c.advisor_name + feeText) + "</small>" +
+          '<div class="done">' + escapeHtml(String(c.status).toUpperCase()) + (c.time_slot ? " · " + escapeHtml(c.time_slot) : "") + "</div>" +
+          '<p class="small muted">' + escapeHtml(c.query) + "</p>" +
+        "</div>"
+      );
+    }).join("");
+  }
+
+  (async function () {
+    if (!requireWorkspaceAuth()) return;
+
+    const advisorData = await getJson("/legal/advisors");
+    if (advisorData && advisorData.advisors && advisorData.advisors.length) {
+      const advisors = advisorData.advisors;
+      if (advisorSelect) {
+        advisorSelect.innerHTML = advisors.map(function (a) {
+          return '<option value="' + a.user_id + '">' + escapeHtml(a.full_name) + "</option>";
+        }).join("");
+      }
+      if (advisorGrid) {
+        advisorGrid.innerHTML = advisors.map(function (a, idx) {
+          const fee = a.consultation_fee ? ("₹" + a.consultation_fee + " / session") : "Fee confirmed by advisor";
+          return (
+            '<section class="card advisor' + (idx === 0 ? " is-selected" : "") + '" data-advisor-id="' + a.user_id + '">' +
+              '<div class="eyebrow eyebrow-muted">' + (a.is_verified ? "Verified advisor" : "Independent advisor") + "</div>" +
+              "<h3>" + escapeHtml(a.full_name) + "</h3>" +
+              '<div class="meta">' +
+                escapeHtml(a.specialization) +
+                "<b>Bar ID: " + escapeHtml(a.bar_id) + "</b>" +
+                '<span class="small">' + escapeHtml(fee) + "</span>" +
+              "</div>" +
+              '<button type="button" class="select-advisor-btn">' + (idx === 0 ? "Selected advisor &#10003;" : "View availability &rarr;") + "</button>" +
+            "</section>"
+          );
+        }).join("");
+
+        advisorGrid.querySelectorAll(".advisor[data-advisor-id]").forEach(function (card) {
+          card.addEventListener("click", function () {
+            selectAdvisor(this.getAttribute("data-advisor-id"));
+          });
+        });
+      }
+      selectAdvisor(advisors[0].user_id);
+    }
+
+    const assessData = await getJson("/assessments");
+    if (assessData && assessData.assessments && assessmentSelect) {
+      if (assessData.assessments.length) {
+        assessmentSelect.innerHTML = assessData.assessments.map(function (a) {
+          return '<option value="' + a.id + '">' + escapeHtml(a.name) + "</option>";
+        }).join("");
+      } else {
+        assessmentSelect.innerHTML = '<option value="">General Compliance Query</option>';
+      }
+    }
+
+    await loadConsultationHistory();
+  })();
+
+  if (advisorSelect) {
+    advisorSelect.addEventListener("change", function () {
+      selectAdvisor(advisorSelect.value);
     });
   }
-  advisorSelect.addEventListener("change", function () {
-    selectAdvisor(advisorSelect.value);
-  });
-  consultationForm.addEventListener("submit", function (event) {
+
+  consultationForm.addEventListener("submit", async function (event) {
     event.preventDefault();
-    alert("Consultation request captured (M4 booking API pending next phase).");
+    if (!requireWorkspaceAuth()) return;
+
+    const data = getFormValues(consultationForm);
+    const advisorId = parseInt(data.advisor_id, 10);
+    const assessmentId = parseInt(data.assessment_id, 10);
+
+    const res = await sendJson("/consultations", "POST", {
+      advisor_id: isNaN(advisorId) ? null : advisorId,
+      assessment_id: isNaN(assessmentId) ? null : assessmentId,
+      query: data.query,
+      preferred_date: data.preferred_date || null,
+      timezone: data.timezone || "Asia/Kolkata",
+      time_slot: data.time_slot || null
+    });
+
+    if (res && !res._unauthorized) {
+      alert("Consultation request submitted! Reference ID: #" + res.consultation_id);
+      await loadConsultationHistory();
+    }
   });
 }
 

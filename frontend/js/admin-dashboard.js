@@ -2,6 +2,9 @@ const ADMIN_TOKEN_KEY = "drishti_admin_token";
 
 let CACHED_USERS = [];
 let CACHED_AUDIT_LOGS = [];
+let CACHED_NORM_DOCS = [];
+let ACTIVE_CLAUSE_DOC_ID = null;
+let CACHED_CLAUSES = [];
 
 function esc(value) {
   return String(value || "")
@@ -219,6 +222,7 @@ async function loadRegulatoryDocs() {
   const srcBody = document.getElementById("cms-source-tbody");
 
   const normDocs = data.regulation_documents || [];
+  CACHED_NORM_DOCS = normDocs;
   if (normBody) {
     if (!normDocs.length) {
       normBody.innerHTML = '<tr><td colspan="6" class="small muted">No active normative documents for this filter.</td></tr>';
@@ -231,7 +235,11 @@ async function loadRegulatoryDocs() {
             "<td>" + esc(d.version_label) + "</td>" +
             "<td>" + d.clause_count + "</td>" +
             '<td><span class="badge">' + esc(d.status).toUpperCase() + "</span></td>" +
-            '<td><button type="button" class="btn btn-sm" data-del-doc="' + d.id + '" data-del-kind="regulation" data-del-name="' + esc(d.name) + '">Delete</button></td>' +
+            '<td><div class="action-btns">' +
+              '<button type="button" class="btn btn-sm" data-edit-doc="' + d.id + '">Edit</button>' +
+              '<button type="button" class="btn btn-sm" data-clauses-doc="' + d.id + '">Clauses</button>' +
+              '<button type="button" class="btn btn-sm" data-del-doc="' + d.id + '" data-del-kind="regulation" data-del-name="' + esc(d.name) + '">Delete</button>' +
+            "</div></td>" +
           "</tr>"
         );
       }).join("");
@@ -256,6 +264,22 @@ async function loadRegulatoryDocs() {
       }).join("");
     }
   }
+
+  document.querySelectorAll("[data-edit-doc]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const id = Number(this.getAttribute("data-edit-doc"));
+      const doc = CACHED_NORM_DOCS.find(function (item) { return Number(item.id) === id; });
+      if (!doc) return;
+      openEditDocCard(doc);
+    });
+  });
+
+  document.querySelectorAll("[data-clauses-doc]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const id = Number(this.getAttribute("data-clauses-doc"));
+      loadDocumentClauses(id);
+    });
+  });
 
   document.querySelectorAll("[data-del-doc]").forEach(function (btn) {
     btn.addEventListener("click", async function () {
@@ -431,3 +455,160 @@ loadOverview();
 loadUsersAndFiles();
 loadRegulatoryDocs();
 loadAuditLogs();
+
+function openEditDocCard(doc) {
+  const card = document.getElementById("admin-edit-doc-card");
+  if (!card) return;
+  document.getElementById("edit-doc-id").value = doc.id;
+  document.getElementById("edit-doc-heading").textContent = "Edit: " + doc.name;
+  document.getElementById("edit-doc-name").value = doc.name || "";
+  document.getElementById("edit-doc-version").value = doc.version_label || "";
+  document.getElementById("edit-doc-framework").value = doc.framework_key || "DPDP";
+  document.getElementById("edit-doc-status").value = doc.status || "active";
+  document.getElementById("edit-doc-effective").value = doc.effective_date ? String(doc.effective_date).slice(0, 10) : "";
+  document.getElementById("edit-doc-reason").value = "";
+  card.classList.remove("hidden");
+  card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+document.getElementById("edit-doc-cancel-btn")?.addEventListener("click", function () {
+  document.getElementById("admin-edit-doc-card")?.classList.add("hidden");
+});
+
+document.getElementById("admin-edit-doc-form")?.addEventListener("submit", async function (event) {
+  event.preventDefault();
+  const docId = document.getElementById("edit-doc-id").value;
+  const payload = {
+    name: document.getElementById("edit-doc-name").value.trim(),
+    version_label: document.getElementById("edit-doc-version").value.trim(),
+    framework_key: document.getElementById("edit-doc-framework").value,
+    status: document.getElementById("edit-doc-status").value,
+    effective_date: document.getElementById("edit-doc-effective").value || null,
+    reason: document.getElementById("edit-doc-reason").value.trim() || "Updated by administrator"
+  };
+
+  const res = await sendJson("/admin/regulatory-documents/" + docId, "PATCH", payload, ADMIN_TOKEN_KEY);
+  if (res && !handleUnauthorized(res)) {
+    showBanner(res.message);
+    document.getElementById("admin-edit-doc-card").classList.add("hidden");
+    loadRegulatoryDocs();
+    loadOverview();
+    loadAuditLogs();
+  }
+});
+
+function resetClauseForm() {
+  document.getElementById("clause-edit-id").value = "";
+  document.getElementById("clause-no-input").value = "";
+  document.getElementById("clause-category-input").value = "";
+  document.getElementById("clause-approval-input").value = "approved";
+  document.getElementById("clause-text-input").value = "";
+  document.getElementById("clause-save-btn").textContent = "Add Clause";
+  document.getElementById("clause-reset-btn").classList.add("hidden");
+}
+
+async function loadDocumentClauses(docId) {
+  const data = await getJson("/admin/regulatory-documents/" + docId + "/clauses", ADMIN_TOKEN_KEY);
+  if (!data || handleUnauthorized(data)) return;
+
+  ACTIVE_CLAUSE_DOC_ID = docId;
+  CACHED_CLAUSES = data.clauses || [];
+
+  const card = document.getElementById("admin-clauses-card");
+  const heading = document.getElementById("clauses-doc-heading");
+  const sub = document.getElementById("clauses-doc-sub");
+  const tbody = document.getElementById("admin-clauses-tbody");
+
+  if (heading) heading.textContent = "Clauses: " + data.document.name;
+  if (sub) sub.textContent = (data.document.framework_name || "") + " · " + (data.document.version_label || "") + " (" + CACHED_CLAUSES.length + " clauses)";
+  resetClauseForm();
+  card.classList.remove("hidden");
+  card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+  if (!tbody) return;
+  if (!CACHED_CLAUSES.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="small muted">No clauses found for this Act/Rule yet. Use the form above to add one.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = CACHED_CLAUSES.map(function (c) {
+    return (
+      "<tr>" +
+        "<td><strong>" + esc(c.clause_no || "-") + "</strong></td>" +
+        "<td>" + esc(c.category || "General") + "</td>" +
+        '<td class="small">' + esc(c.clause) + "</td>" +
+        '<td><span class="badge">' + esc(c.approval_status || "approved").toUpperCase() + "</span></td>" +
+        '<td><div class="action-btns">' +
+          '<button type="button" class="btn btn-sm" data-edit-clause="' + c.id + '">Edit</button>' +
+          '<button type="button" class="btn btn-sm" data-del-clause="' + c.id + '" data-del-no="' + esc(c.clause_no || c.id) + '">Delete</button>' +
+        "</div></td>" +
+      "</tr>"
+    );
+  }).join("");
+
+  tbody.querySelectorAll("[data-edit-clause]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const id = Number(this.getAttribute("data-edit-clause"));
+      const item = CACHED_CLAUSES.find(function (c) { return Number(c.id) === id; });
+      if (!item) return;
+      document.getElementById("clause-edit-id").value = item.id;
+      document.getElementById("clause-no-input").value = item.clause_no || "";
+      document.getElementById("clause-category-input").value = item.category || "";
+      document.getElementById("clause-approval-input").value = item.approval_status || "approved";
+      document.getElementById("clause-text-input").value = item.clause || "";
+      document.getElementById("clause-save-btn").textContent = "Save Clause Changes";
+      document.getElementById("clause-reset-btn").classList.remove("hidden");
+    });
+  });
+
+  tbody.querySelectorAll("[data-del-clause]").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      const id = this.getAttribute("data-del-clause");
+      const label = this.getAttribute("data-del-no");
+      if (!confirm("Delete clause '" + label + "'?")) return;
+      const res = await deleteJson("/admin/regulatory-clauses/" + id, ADMIN_TOKEN_KEY);
+      if (res && !handleUnauthorized(res)) {
+        showBanner(res.message);
+        loadDocumentClauses(ACTIVE_CLAUSE_DOC_ID);
+        loadRegulatoryDocs();
+        loadOverview();
+        loadAuditLogs();
+      }
+    });
+  });
+}
+
+document.getElementById("clauses-close-btn")?.addEventListener("click", function () {
+  document.getElementById("admin-clauses-card")?.classList.add("hidden");
+  ACTIVE_CLAUSE_DOC_ID = null;
+});
+
+document.getElementById("clause-reset-btn")?.addEventListener("click", resetClauseForm);
+
+document.getElementById("admin-clause-form")?.addEventListener("submit", async function (event) {
+  event.preventDefault();
+  if (!ACTIVE_CLAUSE_DOC_ID) return;
+
+  const editId = document.getElementById("clause-edit-id").value;
+  const payload = {
+    clause_no: document.getElementById("clause-no-input").value.trim(),
+    category: document.getElementById("clause-category-input").value.trim(),
+    approval_status: document.getElementById("clause-approval-input").value,
+    clause: document.getElementById("clause-text-input").value.trim()
+  };
+
+  let res;
+  if (editId) {
+    res = await sendJson("/admin/regulatory-clauses/" + editId, "PATCH", payload, ADMIN_TOKEN_KEY);
+  } else {
+    res = await sendJson("/admin/regulatory-documents/" + ACTIVE_CLAUSE_DOC_ID + "/clauses", "POST", payload, ADMIN_TOKEN_KEY);
+  }
+
+  if (res && !handleUnauthorized(res)) {
+    showBanner(res.message);
+    loadDocumentClauses(ACTIVE_CLAUSE_DOC_ID);
+    loadRegulatoryDocs();
+    loadOverview();
+    loadAuditLogs();
+  }
+});

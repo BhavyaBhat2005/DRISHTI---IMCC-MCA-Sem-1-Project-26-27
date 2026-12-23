@@ -266,6 +266,111 @@
             </div>
           </div>
 
+          <!-- Edit Act / Rule Metadata Card -->
+          <div class="card mt-lg hidden" id="admin-edit-doc-card">
+            <div class="card-top">
+              <h2 id="edit-doc-heading">Edit Act / Rule</h2>
+              <button type="button" id="edit-doc-cancel-btn" class="btn btn-sm">Close</button>
+            </div>
+            <form id="admin-edit-doc-form" class="form-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
+              <input type="hidden" id="edit-doc-id">
+              <div class="field">
+                <label for="edit-doc-name">Document Name</label>
+                <input type="text" id="edit-doc-name" required>
+              </div>
+              <div class="field">
+                <label for="edit-doc-version">Version Label</label>
+                <input type="text" id="edit-doc-version" required>
+              </div>
+              <div class="field">
+                <label for="edit-doc-framework">Group / Framework</label>
+                <select id="edit-doc-framework" required>
+                  <option value="DPDP">DPDP Act &amp; Rules</option>
+                  <option value="IT_RULES">IT Act &amp; IT Rules</option>
+                  <option value="CERT_IN">CERT-In Directions</option>
+                  <option value="MEITY">MeitY</option>
+                  <option value="DIGITAL_INDIA">Digital India</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="edit-doc-status">Status</label>
+                <select id="edit-doc-status" required>
+                  <option value="active">Active (Used in scoring)</option>
+                  <option value="draft">Draft</option>
+                  <option value="superseded">Superseded</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="edit-doc-effective">Effective Date</label>
+                <input type="date" id="edit-doc-effective">
+              </div>
+              <div class="field">
+                <label for="edit-doc-reason">Reason for Change</label>
+                <input type="text" id="edit-doc-reason" placeholder="e.g. Updated amendment version">
+              </div>
+              <div class="form-actions" style="grid-column:span 2;">
+                <button type="submit" id="edit-doc-save-btn" class="btn btn-primary">Save Act / Rule Changes</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Manage Clauses / Rules Card -->
+          <div class="card mt-lg hidden" id="admin-clauses-card">
+            <div class="card-top">
+              <div>
+                <h2 id="clauses-doc-heading">Manage Clauses / Rules</h2>
+                <p class="small muted" id="clauses-doc-sub">Add, edit, approve, or remove clauses for this Act/Rule.</p>
+              </div>
+              <button type="button" id="clauses-close-btn" class="btn btn-sm">Close</button>
+            </div>
+
+            <form id="admin-clause-form" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:12px;">
+              <input type="hidden" id="clause-edit-id">
+              <div class="field">
+                <label for="clause-no-input">Section / Clause No.</label>
+                <input type="text" id="clause-no-input" placeholder="e.g. Section 6(1)" required>
+              </div>
+              <div class="field">
+                <label for="clause-category-input">Category</label>
+                <input type="text" id="clause-category-input" placeholder="e.g. Consent &amp; transparency">
+              </div>
+              <div class="field">
+                <label for="clause-approval-input">Approval Status</label>
+                <select id="clause-approval-input">
+                  <option value="approved">Approved</option>
+                  <option value="pending">Pending</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
+              <div class="field" style="grid-column:span 3;">
+                <label for="clause-text-input">Rule / Clause Text</label>
+                <textarea id="clause-text-input" rows="3" placeholder="Enter the exact statutory rule or requirement text..." required></textarea>
+              </div>
+              <div class="form-actions" style="grid-column:span 3;">
+                <button type="submit" id="clause-save-btn" class="btn btn-primary">Add Clause</button>
+                <button type="button" id="clause-reset-btn" class="btn btn-sm hidden">Cancel Edit</button>
+              </div>
+            </form>
+
+            <div class="table-wrap mt-lg">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Clause No.</th>
+                    <th>Category</th>
+                    <th>Rule / Requirement Text</th>
+                    <th>Approval</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-clauses-tbody">
+                  <tr><td colspan="5" class="small muted">Select an Act or Rule to view clauses.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div class="card mt-lg">
             <div class="card-top">
               <h2>Source &amp; Reference PDFs (Notifications, Corrigenda, MeitY, Digital India)</h2>
