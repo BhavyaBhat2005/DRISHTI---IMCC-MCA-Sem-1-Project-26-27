@@ -138,7 +138,7 @@
 
                     <label for="full-name">Full name</label>
 
-                    <input type="text" id="full-name" placeholder="Enter your full name" required>
+                    <input type="text" id="full-name" placeholder="Enter your full name" style="text-transform: uppercase;" required>
 
 
                     <div class="form-row">
@@ -172,14 +172,20 @@
                     </div>
 
 
-                    <label for="signup-email">Work email</label>
+                    <label for="signup-email">Gmail address</label>
 
-                    <input type="email" id="signup-email" placeholder="Enter your work email" required>
+                    <input type="email" id="signup-email" placeholder="Enter your @gmail.com address" required>
 
 
                     <label for="signup-password">Password</label>
 
-                    <input type="password" id="signup-password" placeholder="Create a password" minlength="8" required>
+                    <div class="password-wrapper">
+                        <input type="password" id="signup-password" placeholder="Create a password" minlength="8" required>
+                        <button type="button" class="toggle-password" data-target="signup-password" aria-label="Show password" title="Show password">
+                            <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                        </button>
+                    </div>
 
 
                     <!-- Password strength meter -->
@@ -236,14 +242,20 @@
 
                 <form id="login">
 
-                    <label for="login-email">Work email</label>
+                    <label for="login-email">Gmail address</label>
 
-                    <input type="email" id="login-email" placeholder="Enter your work email" required>
+                    <input type="email" id="login-email" placeholder="Enter your @gmail.com address" required>
 
 
                     <label for="login-password">Password</label>
 
-                    <input type="password" id="login-password" placeholder="Enter your password" required>
+                    <div class="password-wrapper">
+                        <input type="password" id="login-password" placeholder="Enter your password" required>
+                        <button type="button" class="toggle-password" data-target="login-password" aria-label="Show password" title="Show password">
+                            <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                        </button>
+                    </div>
 
 
                     <div class="forgot-password">
@@ -371,11 +383,23 @@
 
                     <label for="new-password">New Password</label>
 
-                    <input type="password" id="new-password" placeholder="Enter new password" required>
+                    <div class="password-wrapper">
+                        <input type="password" id="new-password" placeholder="Enter new password" required>
+                        <button type="button" class="toggle-password" data-target="new-password" aria-label="Show password" title="Show password">
+                            <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                        </button>
+                    </div>
 
                     <label for="confirm-password">Confirm Password</label>
 
-                    <input type="password" id="confirm-password" placeholder="Confirm new password" required>
+                    <div class="password-wrapper">
+                        <input type="password" id="confirm-password" placeholder="Confirm new password" required>
+                        <button type="button" class="toggle-password" data-target="confirm-password" aria-label="Show password" title="Show password">
+                            <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                        </button>
+                    </div>
 
                     <small class="password-hint" id="reset-match-hint"></small>
 

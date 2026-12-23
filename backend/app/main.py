@@ -51,6 +51,7 @@ from app.schemas import (
     ResetPasswordRequest,
     SignupRequest,
     UrlAssessmentRequest,
+    UserLoginRequest,
     VerifyOTPRequest,
 )
 from app.url_extractor import extract_policy_from_url
@@ -194,7 +195,7 @@ def signup(data: SignupRequest):
 
 # User Login API
 @app.post("/auth/login")
-def login(data: LoginRequest):
+def login(data: UserLoginRequest):
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(
