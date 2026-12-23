@@ -182,35 +182,23 @@
                     <input type="password" id="signup-password" placeholder="Create a password" minlength="8" required>
 
 
-                    <!-- Password Validation Feedback -->
-                    <div id="password-feedback">
-
-                        <p id="length-check">
-                            ✗ At least 8 characters
-                        </p>
-
-                        <p id="uppercase-check">
-                            ✗ One uppercase letter (A-Z)
-                        </p>
-
-                        <p id="lowercase-check">
-                            ✗ One lowercase letter (a-z)
-                        </p>
-
-                        <p id="number-check">
-                            ✗ One number (0-9)
-                        </p>
-
-                        <p id="special-check">
-                            ✗ One special character (@, #, !)
-                        </p>
-
+                    <!-- Password strength meter -->
+                    <div class="strength-meter">
+                        <div class="strength-track" id="strength-track" data-level="0">
+                            <span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span>
+                        </div>
+                        <span class="strength-label" id="strength-label">Enter a password</span>
                     </div>
 
 
-                    <small class="password-hint">
-                        Use at least 8 characters.
-                    </small>
+                    <!-- Password requirements -->
+                    <div id="password-feedback" class="rule-chips">
+                        <span class="rule-chip" id="length-check">8+ characters</span>
+                        <span class="rule-chip" id="uppercase-check">Uppercase A&ndash;Z</span>
+                        <span class="rule-chip" id="lowercase-check">Lowercase a&ndash;z</span>
+                        <span class="rule-chip" id="number-check">Number 0&ndash;9</span>
+                        <span class="rule-chip" id="special-check">Special character</span>
+                    </div>
 
 
                     <div class="terms">
@@ -218,7 +206,8 @@
                         <input type="checkbox" id="terms" required>
 
                         <label for="terms">
-                            I agree to the Terms & Conditions and Privacy Policy.
+                            I agree to the
+                            <a href="#" id="preview-terms-link" class="terms-link">Terms &amp; Conditions and Privacy Policy</a>.
                         </label>
 
                     </div>
@@ -354,19 +343,17 @@
 
                 </form>
 
-                <p class="forgot-password">
+                <div class="auth-links">
 
                     <a href="#" id="otp-back-to-login">
                         ← Back to Login
                     </a>
 
-                    &nbsp;&middot;&nbsp;
-
                     <a href="#" id="otp-resend">
                         Resend OTP
                     </a>
 
-                </p>
+                </div>
 
             </div>
 
@@ -436,6 +423,18 @@
         </div>
 
     </footer>
+
+
+    <!-- Terms & Privacy Preview Modal -->
+    <div id="terms-modal" class="terms-modal hidden">
+        <div class="terms-modal-box">
+            <div class="terms-modal-head">
+                <strong>Terms &amp; Conditions / Privacy Policy</strong>
+                <button type="button" id="terms-modal-close" aria-label="Close">&times;</button>
+            </div>
+            <iframe id="terms-modal-frame" src="terms-privacy.html" title="Terms and Privacy"></iframe>
+        </div>
+    </div>
 
 
     <!-- JavaScript Files -->

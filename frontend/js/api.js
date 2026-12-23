@@ -82,6 +82,9 @@ async function sendJson(path, method, data, tokenKey) {
     if (response.status === 401) {
       return { _unauthorized: true, detail: result.detail };
     }
+    if (response.status === 402) {
+      return { _payment_required: true, detail: result.detail };
+    }
     alert(formatApiDetail(result.detail) || "Something went wrong");
     return null;
   }
@@ -101,6 +104,9 @@ async function sendFormData(path, formData, tokenKey) {
   if (!response.ok) {
     if (response.status === 401) {
       return { _unauthorized: true, detail: result.detail };
+    }
+    if (response.status === 402) {
+      return { _payment_required: true, detail: result.detail };
     }
     alert(formatApiDetail(result.detail) || "Upload failed");
     return null;

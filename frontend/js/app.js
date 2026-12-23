@@ -76,11 +76,310 @@ function fillIndustrySelect(selectEl, selectedValue) {
 }
 
 // ============================================================================
+// RAZORPAY REPORT PAYMENT (used when the 4 free reports are exhausted)
+// ============================================================================
+let razorpayScriptPromise = null;
+
+function loadRazorpayScript() {
+  if (window.Razorpay) return Promise.resolve();
+  if (razorpayScriptPromise) return razorpayScriptPromise;
+  razorpayScriptPromise = new Promise(function (resolve, reject) {
+    const s = document.createElement("script");
+    s.src = "https://checkout.razorpay.com/v1/checkout.js";
+    s.onload = resolve;
+    s.onerror = function () { reject(new Error("Could not load Razorpay checkout")); };
+    document.body.appendChild(s);
+  });
+  return razorpayScriptPromise;
+}
+
+const PLAN_MODAL_HTML =
+  '<div id="plan-modal" class="plan-modal hidden">' +
+    '<div class="plan-modal-box">' +
+      "<h2>Choose a plan to continue</h2>" +
+      '<p class="small muted">Credits work for compliance reports and AI usage. Legal consultations are included for paid plans.</p>' +
+      '<div class="plan-options">' +
+        '<button type="button" class="plan-option" data-plan="premium">' +
+          "<strong>Premium</strong>" +
+          '<span class="plan-price">₹5,000 / month</span>' +
+          "<small>25 credits &middot; 1 free legal consultation &middot; Extra consults from ₹1,000</small>" +
+        "</button>" +
+        '<button type="button" class="plan-option" data-plan="institution">' +
+          "<strong>Institution</strong>" +
+          '<span class="plan-price">₹10,000 / month</span>' +
+          "<small>50 credits &middot; 3 free legal consultations &middot; Best for teams</small>" +
+        "</button>" +
+      "</div>" +
+      '<div class="button-row"><button type="button" id="plan-modal-close" class="btn">Cancel</button></div>' +
+    "</div>" +
+  "</div>";
+
+function ensurePlanModal() {
+  let modal = document.getElementById("plan-modal");
+  if (!modal) {
+    document.body.insertAdjacentHTML("beforeend", PLAN_MODAL_HTML);
+    modal = document.getElementById("plan-modal");
+  }
+  return modal;
+}
+
+// Shows the plan picker and resolves with the chosen plan (or null on cancel).
+function pickSubscriptionPlan() {
+  const modal = ensurePlanModal();
+
+  return new Promise(function (resolve) {
+    function done(plan) {
+      modal.classList.add("hidden");
+      modal.querySelectorAll(".plan-option").forEach(function (b) {
+        b.onclick = null;
+      });
+      const closeBtn = document.getElementById("plan-modal-close");
+      if (closeBtn) closeBtn.onclick = null;
+      resolve(plan);
+    }
+
+    modal.querySelectorAll(".plan-option").forEach(function (btn) {
+      btn.onclick = function () { done(this.getAttribute("data-plan")); };
+    });
+    const closeBtn = document.getElementById("plan-modal-close");
+    if (closeBtn) closeBtn.onclick = function () { done(null); };
+
+    modal.classList.remove("hidden");
+  });
+}
+
+async function paymentsConfigured() {
+  const config = await getJson("/payments/config");
+  if (!config || config._unauthorized) {
+    if (config && config._unauthorized) window.location.href = "index.html";
+    return null;
+  }
+  return config;
+}
+
+// Razorpay checkout for a chosen plan. Resolves true when credits are added.
+async function subscribeWithPlan(plan) {
+  const order = await sendJson("/payments/create-order", "POST", { plan: plan });
+  if (!order) return false;
+
+  await loadRazorpayScript();
+
+  return new Promise(function (resolve) {
+    const rzp = new window.Razorpay({
+      key: order.key_id,
+      amount: order.amount,
+      currency: order.currency,
+      order_id: order.order_id,
+      name: "DRISHTI",
+      description: plan === "institution" ? "Institution plan — 50 credits/month" : "Premium plan — 25 credits/month",
+      prefill: {
+        email: getUserItem("email") || "",
+        name: getUserItem("full_name") || ""
+      },
+      theme: { color: "#162d4c" },
+      handler: async function (response) {
+        const verify = await sendJson("/payments/verify", "POST", {
+          razorpay_order_id: response.razorpay_order_id,
+          razorpay_payment_id: response.razorpay_payment_id,
+          razorpay_signature: response.razorpay_signature
+        });
+        if (verify && verify.payment_id) {
+          showPaymentReceipt(verify.payment_id);
+          resolve(true);
+        } else {
+          resolve(false);
+        }
+      }
+    });
+    rzp.on("payment.failed", function () {
+      alert("Payment was not completed. You can try again.");
+      resolve(false);
+    });
+    rzp.open();
+  });
+}
+
+// Full flow: plan picker -> Razorpay checkout -> verify.
+async function startSubscriptionCheckout(onSuccess) {
+  const config = await paymentsConfigured();
+  if (!config) return false;
+  if (!config.configured || !config.key_id) {
+    alert("Online payments are not configured yet. Please contact support.");
+    return false;
+  }
+  const plan = await pickSubscriptionPlan();
+  if (!plan) return false;
+  const ok = await subscribeWithPlan(plan);
+  if (ok && typeof onSuccess === "function") onSuccess();
+  return ok;
+}
+
+// Used when credits run out during report creation.
+async function startReportPayment() {
+  return startSubscriptionCheckout(null);
+}
+
+// Receipt modal (injected once, reused for payment success + history)
+const RECEIPT_MODAL_HTML =
+  '<div id="receipt-modal" class="plan-modal hidden">' +
+    '<div class="plan-modal-box">' +
+      '<div class="card-head"><h2>Payment receipt</h2>' +
+      '<button type="button" id="receipt-modal-close" class="btn">Close</button></div>' +
+      '<div id="receipt-body"><p class="muted">Loading receipt...</p></div>' +
+    "</div>" +
+  "</div>";
+
+function ensureReceiptModal() {
+  let modal = document.getElementById("receipt-modal");
+  if (!modal) {
+    document.body.insertAdjacentHTML("beforeend", RECEIPT_MODAL_HTML);
+    modal = document.getElementById("receipt-modal");
+    document.getElementById("receipt-modal-close").onclick = function () {
+      modal.classList.add("hidden");
+    };
+  }
+  return modal;
+}
+
+function formatINR(amount) {
+  return "₹" + Number(amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function receiptRow(label, value) {
+  return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eef1f6;font-size:13px;">' +
+    '<span class="muted">' + escapeHtml(label) + '</span><strong>' + escapeHtml(value || "-") + "</strong></div>";
+}
+
+async function showPaymentReceipt(paymentId) {
+  const modal = ensureReceiptModal();
+  const body = document.getElementById("receipt-body");
+  modal.classList.remove("hidden");
+  body.innerHTML = '<p class="muted">Loading receipt...</p>';
+
+  const r = await getJson("/payments/" + paymentId + "/receipt");
+  if (!r || r._unauthorized) {
+    body.innerHTML = '<p class="muted">Could not load receipt.</p>';
+    return;
+  }
+
+  const method = (r.payment_method || "online").replace(/_/g, " ");
+  body.innerHTML =
+    '<p class="small" style="color:#1f6f4a;font-weight:bold;">Payment successful &middot; receipt also emailed to you</p>' +
+    receiptRow("Receipt No.", r.receipt_no) +
+    receiptRow("Date", r.paid_at ? r.paid_at.slice(0, 10) : (r.created_at || "").slice(0, 10)) +
+    receiptRow("Plan", r.plan_name || "-") +
+    receiptRow("Amount Paid", formatINR(r.amount)) +
+    receiptRow("Credits Added", r.credits != null ? r.credits : "-") +
+    (r.consultations ? receiptRow("Free Consultations", r.consultations) : "") +
+    receiptRow("Payment Method", method) +
+    receiptRow("Transaction ID", r.razorpay_payment_id) +
+    receiptRow("Order ID", r.razorpay_order_id) +
+    '<p class="small muted" style="margin-top:12px;">You can view this receipt anytime under <b>Plan &amp; credits</b> on your dashboard.</p>';
+}
+
+// Plan & Credits card on the home page.
+async function loadBillingCard() {
+  const summaryEl = document.getElementById("billing-summary");
+  const btn = document.getElementById("billing-subscribe");
+  if (!summaryEl) return;
+
+  const status = await getJson("/payments/status");
+  if (!status || status._unauthorized) {
+    if (status && status._unauthorized) window.location.href = "index.html";
+    return;
+  }
+
+  if (status.subscription) {
+    const s = status.subscription;
+    const planName = s.plan.charAt(0).toUpperCase() + s.plan.slice(1);
+    summaryEl.innerHTML =
+      "<strong>" + status.credit_balance + " credits</strong> remaining &middot; " +
+      planName + " plan active (expires " + (s.expires_at || "").slice(0, 10) + ")" +
+      " &middot; " + s.consultations_remaining + " free legal consultation(s) left";
+    if (btn) btn.textContent = "Renew / Upgrade";
+  } else {
+    summaryEl.innerHTML =
+      "<strong>" + status.credit_balance + " free credits</strong> remaining" +
+      " &middot; Reports and AI usage cost 1 credit each" +
+      " &middot; Subscribe for 25–50 credits/month + legal consultations";
+    if (btn) btn.textContent = "View plans";
+  }
+
+  if (btn) {
+    btn.onclick = async function () {
+      btn.disabled = true;
+      await startSubscriptionCheckout(loadBillingCard);
+      btn.disabled = false;
+    };
+  }
+
+  // Payment history + receipts
+  const historyEl = document.getElementById("payment-history");
+  if (historyEl) {
+    const hist = await getJson("/payments/history");
+    const payments = (hist && hist.payments) || [];
+    const paid = payments.filter(function (p) { return p.status === "paid"; });
+    if (!paid.length) {
+      historyEl.innerHTML = "";
+    } else {
+      historyEl.innerHTML =
+        '<p class="small muted" style="margin:0 0 6px 0;"><strong>Payment history</strong></p>' +
+        paid.map(function (p) {
+          const method = (p.payment_method || "online").replace(/_/g, " ");
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #eef1f6;font-size:12px;">' +
+            '<span>' + escapeHtml((p.paid_at || p.created_at || "").slice(0, 10)) +
+            ' &middot; ' + escapeHtml(p.plan_name || "Payment") +
+            ' &middot; ' + escapeHtml(method) +
+            (p.receipt_no ? ' <span class="muted">(' + escapeHtml(p.receipt_no) + ')</span>' : "") +
+            '</span><span><strong>' + formatINR(p.amount) + '</strong>' +
+            ' <button type="button" class="btn btn-sm" data-receipt="' + p.id + '">Receipt</button></span></div>';
+        }).join("");
+      historyEl.querySelectorAll("[data-receipt]").forEach(function (b) {
+        b.onclick = function () { showPaymentReceipt(this.getAttribute("data-receipt")); };
+      });
+    }
+  }
+}
+
+// Show remaining credits on the new-assessment page
+async function loadCreditsHint() {
+  const hint = document.getElementById("credits-hint");
+  if (!hint) return;
+  const status = await getJson("/payments/status");
+  if (!status || status._unauthorized) {
+    if (status && status._unauthorized) window.location.href = "index.html";
+    return;
+  }
+  if (status.subscription) {
+    hint.textContent = status.credit_balance + " credits remaining · " +
+      status.subscription.plan.charAt(0).toUpperCase() + status.subscription.plan.slice(1) +
+      " plan (expires " + (status.subscription.expires_at || "").slice(0, 10) + ")";
+  } else {
+    hint.textContent = status.credit_balance + " free credits remaining (" +
+      status.free_credits_grant + " granted · 1 credit per report)";
+  }
+}
+
+// ============================================================================
 // NEW ASSESSMENT PAGE (PDF/TXT upload + Website URL crawl)
 // ============================================================================
 const newAssessmentForm = document.getElementById("new-assessment-form");
 if (newAssessmentForm) {
   requireWorkspaceAuth();
+  loadCreditsHint();
+
+  const assessmentMsgEl = document.getElementById("assessment-message");
+  function showAssessmentError(text) {
+    if (!assessmentMsgEl) { alert(text); return; }
+    assessmentMsgEl.textContent = text;
+    assessmentMsgEl.className = "form-message show error";
+    assessmentMsgEl.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  function clearAssessmentError() {
+    if (!assessmentMsgEl) return;
+    assessmentMsgEl.textContent = "";
+    assessmentMsgEl.className = "form-message";
+  }
   let sourceType = "upload";
   let selectedFile = null;
   fillIndustrySelect(document.getElementById("industry"));
@@ -124,11 +423,11 @@ if (newAssessmentForm) {
     const name = file.name.toLowerCase();
 
     if (!name.endsWith(".pdf") && !name.endsWith(".txt")) {
-      alert("Please select a PDF or TXT file.");
+      showAssessmentError("Please select a PDF or TXT file.");
       return;
     }
     if (file.size > 20 * 1024 * 1024) {
-      alert("File must be 20 MB or smaller.");
+      showAssessmentError("File must be 20 MB or smaller.");
       return;
     }
 
@@ -167,10 +466,11 @@ if (newAssessmentForm) {
 
     const token = getAuthToken();
     if (!token) {
-      alert("Please log in first before running an assessment.");
-      window.location.href = "index.html";
+      showAssessmentError("Please log in first before running an assessment.");
+      setTimeout(function () { window.location.href = "index.html"; }, 1200);
       return;
     }
+    clearAssessmentError();
 
     const submitBtn = newAssessmentForm.querySelector('button[type="submit"]');
     const oldText = submitBtn ? submitBtn.textContent : "";
@@ -184,7 +484,7 @@ if (newAssessmentForm) {
 
       if (sourceType === "upload") {
         if (!selectedFile) {
-          alert("Please select a PDF or TXT file first.");
+          showAssessmentError("Please select a PDF or TXT file first.");
           return;
         }
         const formData = new FormData(newAssessmentForm);
@@ -197,7 +497,7 @@ if (newAssessmentForm) {
         const sourceUrl = urlInput ? urlInput.value.trim() : "";
 
         if (!sourceUrl) {
-          alert("Please enter a website URL to assess.");
+          showAssessmentError("Please enter a website URL to assess.");
           return;
         }
 
@@ -215,8 +515,22 @@ if (newAssessmentForm) {
 
       if (!result || result._unauthorized) {
         if (result && result._unauthorized) {
-          alert("Session expired. Please log in again.");
-          window.location.href = "index.html";
+          showAssessmentError("Session expired. Please log in again.");
+          setTimeout(function () { window.location.href = "index.html"; }, 1200);
+        } else if (result && result.detail) {
+          const d = result.detail;
+          showAssessmentError(typeof d === "string" ? d : (d.message || JSON.stringify(d)));
+        }
+        return;
+      }
+
+      if (result && result._payment_required) {
+        const paid = await startReportPayment();
+        if (paid) {
+          // Credit is now available — resubmit the same assessment
+          if (newAssessmentForm.requestSubmit) {
+            newAssessmentForm.requestSubmit();
+          }
         }
         return;
       }
@@ -224,7 +538,7 @@ if (newAssessmentForm) {
       sessionStorage.setItem("latest_assessment", JSON.stringify(result));
       window.location.href = "assessment-report.html?id=" + encodeURIComponent(result.assessment.id);
     } catch (err) {
-      alert("Could not connect to the backend. Make sure FastAPI is running.");
+      showAssessmentError("Could not connect to the backend. Make sure the server is running.");
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -252,7 +566,7 @@ function renderRecentRows(tbody, rows) {
       ? r.frameworks.map(formatFrameworkLabel).join(", ")
       : "General";
     const srcLabel = (r.source_type === "url") ? "URL" : (r.file_type || "file").toUpperCase();
-    const meta = escapeHtml(srcLabel + " · " + frameworks);
+    const meta = escapeHtml("#" + (r.assessment_no || r.id) + " · " + srcLabel + " · " + frameworks);
     html +=
       "<tr>" +
       "<td><strong>" + escapeHtml(r.name) + "</strong><small>" + meta + "</small></td>" +
@@ -260,7 +574,7 @@ function renderRecentRows(tbody, rows) {
       '<td><span class="' + getBadgeClass(r.overall_status) + '">' + escapeHtml(r.overall_status) + "</span></td>" +
       '<td class="coverage">' + r.coverage_percent + "%</td>" +
       '<td><a href="assessment-report.html?id=' + encodeURIComponent(r.id) + '">View &rarr;</a>' +
-      ' &nbsp; <a href="#" data-dl-pdf="' + encodeURIComponent(r.id) + '" class="pdf-link">PDF &darr;</a></td>' +
+      ' &nbsp; <a href="#" data-dl-pdf="' + encodeURIComponent(r.id) + '" data-dl-seq="' + encodeURIComponent(r.assessment_no || r.id) + '" class="pdf-link">PDF &darr;</a></td>' +
       "</tr>";
   }
   tbody.innerHTML = html;
@@ -269,7 +583,8 @@ function renderRecentRows(tbody, rows) {
     link.addEventListener("click", function (event) {
       event.preventDefault();
       const id = this.getAttribute("data-dl-pdf");
-      downloadWithAuth("/assessments/" + id + "/report.pdf", "DRISHTI_Report_" + id + ".pdf");
+      const seq = this.getAttribute("data-dl-seq") || id;
+      downloadWithAuth("/assessments/" + id + "/report.pdf", "DRISHTI_Report_" + seq + ".pdf");
     });
   });
 }
@@ -279,6 +594,7 @@ function renderRecentRows(tbody, rows) {
 // ============================================================================
 async function loadHomePage() {
   if (!requireWorkspaceAuth()) return;
+  loadBillingCard();
 
   const data = await getJson("/home/summary");
   if (!data || data._unauthorized) {
@@ -521,7 +837,7 @@ async function loadAssessmentReportPage() {
   const fwResults = data.framework_results || [];
   const findings = data.findings || [];
 
-  document.getElementById("report-eyebrow").textContent = "Assessment #" + a.id + " · Live Neon DB audit";
+  document.getElementById("report-eyebrow").textContent = "Assessment #" + (a.assessment_no || a.id);
   titleEl.textContent = a.name;
   document.getElementById("report-subtitle").textContent =
     (data.owner && data.owner.organisation ? data.owner.organisation + " · " : "") +
@@ -532,10 +848,10 @@ async function loadAssessmentReportPage() {
   document.getElementById("rep-missing").textContent = a.not_identified_count;
   document.getElementById("rep-manual").textContent = a.manual_review_count;
 
-  document.getElementById("report-doc-label").textContent = "DRISHTI_Report_" + a.id + ".pdf";
+  document.getElementById("report-doc-label").textContent = "DRISHTI_Report_" + (a.assessment_no || a.id) + ".pdf";
   document.getElementById("report-coverage-pill").textContent = a.coverage_percent + "% coverage";
   document.getElementById("paper-title").textContent = a.name;
-  document.getElementById("paper-ref").textContent = "ID #" + a.id + " / " + a.display_date + " / " + (a.source_url || a.filename);
+  document.getElementById("paper-ref").textContent = "ID #" + (a.assessment_no || a.id) + " / " + a.display_date + " / " + (a.source_url || a.filename);
   document.getElementById("paper-coverage").textContent = a.coverage_percent + "%";
   document.getElementById("paper-overall-status").textContent = a.overall_status;
   document.getElementById("paper-check-counts").textContent =
@@ -558,7 +874,7 @@ async function loadAssessmentReportPage() {
   const pdfBtn = document.getElementById("report-download-pdf-btn");
   if (pdfBtn) {
     pdfBtn.onclick = function () {
-      downloadWithAuth("/assessments/" + a.id + "/report.pdf", "DRISHTI_Report_" + a.id + ".pdf");
+      downloadWithAuth("/assessments/" + a.id + "/report.pdf", "DRISHTI_Report_" + (a.assessment_no || a.id) + ".pdf");
     };
   }
   const srcBtn = document.getElementById("report-download-source-btn");
@@ -610,31 +926,9 @@ async function loadAssessmentReportPage() {
             (f.explanation ? '<p class="small muted">' + escapeHtml(f.explanation) + "</p>" : "") +
             (f.gap_description ? '<p class="gap">Gap: ' + escapeHtml(f.gap_description) + "</p>" : "") +
             (f.recommendation ? "<p>Recommendation: " + escapeHtml(f.recommendation) + "</p>" : "") +
-            '<div style="margin-top:6px;">' +
-              '<label class="small muted">Update status: </label>' +
-              '<select data-finding-status="' + f.id + '" style="font-size:12px;padding:2px 6px;">' +
-                ["Addressed", "Partially Addressed", "Not Identified", "Requires Manual Review", "Not Applicable"].map(function (opt) {
-                  return '<option value="' + opt + '"' + (opt === f.status ? " selected" : "") + ">" + opt + "</option>";
-                }).join("") +
-              "</select>" +
-            "</div>" +
           "</div>"
         );
       }).join("");
-
-      findingsList.querySelectorAll("[data-finding-status]").forEach(function (sel) {
-        sel.addEventListener("change", async function () {
-          const fid = this.getAttribute("data-finding-status");
-          const newStatus = this.value;
-          const res = await sendJson("/findings/" + fid, "PATCH", {
-            status: newStatus,
-            manual_review: newStatus === "Requires Manual Review"
-          });
-          if (res) {
-            loadAssessmentReportPage();
-          }
-        });
-      });
     }
   }
 

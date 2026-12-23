@@ -116,6 +116,34 @@ document.getElementById("reset-back-to-login").addEventListener("click", functio
 
 
 // ---------------------------------
+// TERMS & PRIVACY PREVIEW MODAL
+// ---------------------------------
+
+const termsModal = document.getElementById("terms-modal");
+const previewTermsLink = document.getElementById("preview-terms-link");
+
+if (previewTermsLink && termsModal) {
+    previewTermsLink.addEventListener("click", function(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        termsModal.classList.remove("hidden");
+    });
+}
+
+function closeTermsModal() {
+    if (termsModal) termsModal.classList.add("hidden");
+}
+
+document.getElementById("terms-modal-close")?.addEventListener("click", closeTermsModal);
+termsModal?.addEventListener("click", function(event) {
+    if (event.target === termsModal) closeTermsModal();
+});
+document.addEventListener("keydown", function(event) {
+    if (event.key === "Escape") closeTermsModal();
+});
+
+
+// ---------------------------------
 // FORGOT PASSWORD - OTP PROCESS
 // ---------------------------------
 

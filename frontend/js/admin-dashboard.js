@@ -97,11 +97,12 @@ function renderUsersTable() {
   });
 
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="small muted">No users found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="small muted">No users found.</td></tr>';
     return;
   }
 
   tbody.innerHTML = filtered.map(function (u) {
+    const active = u.is_active !== false;
     return (
       "<tr>" +
         "<td><strong>" + esc(u.full_name) + "</strong></td>" +
@@ -110,9 +111,27 @@ function renderUsersTable() {
         "<td>" + esc(u.industry || "—") + "</td>" +
         '<td><span class="badge">' + esc(u.role) + "</span></td>" +
         "<td>" + u.assessment_count + "</td>" +
+        '<td><span class="badge">' + (active ? "Active" : "Disabled") + "</span></td>" +
+        '<td><button type="button" class="btn btn-sm" data-toggle-user="' + u.user_id + '" data-active="' + (active ? "1" : "0") + '">' +
+          (active ? "Deactivate" : "Activate") +
+        "</button></td>" +
       "</tr>"
     );
   }).join("");
+
+  tbody.querySelectorAll("[data-toggle-user]").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      const uid = this.getAttribute("data-toggle-user");
+      const makeActive = this.getAttribute("data-active") !== "1";
+      const res = await sendJson("/admin/users/" + uid + "/status", "PATCH", { is_active: makeActive }, ADMIN_TOKEN_KEY);
+      if (res && !handleUnauthorized(res)) {
+        showBanner(res.message);
+        loadUsersAndFiles();
+        loadOverview();
+        loadAuditLogs();
+      }
+    });
+  });
 }
 
 async function loadUsersAndFiles() {
@@ -131,7 +150,7 @@ async function loadUsersAndFiles() {
 
   const list = assRes.assessments || [];
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="small muted">No user assessments uploaded yet.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="small muted">No user assessments uploaded yet.</td></tr>';
     return;
   }
 
@@ -150,8 +169,9 @@ async function loadUsersAndFiles() {
         "<td>" + esc(a.email_status) + "</td>" +
         '<td><div class="action-btns">' +
           dlSource +
-          '<button type="button" class="btn btn-sm" data-dl-report="' + a.id + '">Report PDF</button>' +
+          '<button type="button" class="btn btn-sm" data-dl-report="' + a.id + '" data-dl-seq="' + (a.assessment_no || a.id) + '">Report PDF</button>' +
         "</div></td>" +
+        '<td><button type="button" class="btn btn-sm" data-del-assessment="' + a.id + '" data-del-name="' + esc(a.name) + '">Delete</button></td>' +
       "</tr>"
     );
   }).join("");
@@ -167,7 +187,25 @@ async function loadUsersAndFiles() {
   tbody.querySelectorAll("[data-dl-report]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       const id = this.getAttribute("data-dl-report");
-      downloadWithAuth("/assessments/" + id + "/report.pdf", "DRISHTI_Report_" + id + ".pdf", ADMIN_TOKEN_KEY);
+      const seq = this.getAttribute("data-dl-seq") || id;
+      downloadWithAuth("/assessments/" + id + "/report.pdf", "DRISHTI_Report_" + seq + ".pdf", ADMIN_TOKEN_KEY);
+    });
+  });
+
+  tbody.querySelectorAll("[data-del-assessment]").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      const id = this.getAttribute("data-del-assessment");
+      const name = this.getAttribute("data-del-name");
+      if (!confirm("Permanently delete assessment '" + name + "' and all its findings?")) {
+        return;
+      }
+      const res = await deleteJson("/admin/assessments/" + id, ADMIN_TOKEN_KEY);
+      if (res && !handleUnauthorized(res)) {
+        showBanner(res.message);
+        loadUsersAndFiles();
+        loadOverview();
+        loadAuditLogs();
+      }
     });
   });
 }

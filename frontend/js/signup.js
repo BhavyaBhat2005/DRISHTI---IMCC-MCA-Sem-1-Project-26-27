@@ -20,23 +20,47 @@ function isPasswordValid(rules) {
     return rules.length && rules.uppercase && rules.lowercase && rules.number && rules.special;
 }
 
+const strengthTrack = document.getElementById("strength-track");
+const strengthLabel = document.getElementById("strength-label");
+
+function updateStrengthMeter(password, rules) {
+    if (!strengthTrack || !strengthLabel) return;
+    if (!password) {
+        strengthTrack.setAttribute("data-level", "0");
+        strengthLabel.textContent = "Enter a password";
+        return;
+    }
+    const passed = [rules.length, rules.uppercase, rules.lowercase, rules.number, rules.special]
+        .filter(Boolean).length;
+    // Bonus for longer passwords
+    const score = passed + (password.length >= 12 ? 1 : 0);
+    let level, label;
+    if (score >= 5) { level = 4; label = "Strong"; }
+    else if (score >= 3) { level = 3; label = "Good"; }
+    else if (score >= 1) { level = 2; label = "Medium"; }
+    else { level = 1; label = "Weak"; }
+    strengthTrack.setAttribute("data-level", String(level));
+    strengthLabel.textContent = label;
+}
+
 passwordInput.addEventListener("input", function() {
 
     const rules = passwordRules(passwordInput.value);
+    updateStrengthMeter(passwordInput.value, rules);
 
     const checks = [
-        ["length-check", rules.length, " At least 8 characters"],
-        ["uppercase-check", rules.uppercase, " One uppercase letter (A-Z)"],
-        ["lowercase-check", rules.lowercase, " One lowercase letter (a-z)"],
-        ["number-check", rules.number, " One number (0-9)"],
-        ["special-check", rules.special, " One special character (@, #, !)"]
+        ["length-check", rules.length, "8+ characters"],
+        ["uppercase-check", rules.uppercase, "Uppercase A–Z"],
+        ["lowercase-check", rules.lowercase, "Lowercase a–z"],
+        ["number-check", rules.number, "Number 0–9"],
+        ["special-check", rules.special, "Special character"]
     ];
 
     for (let i = 0; i < checks.length; i++) {
         const el = document.getElementById(checks[i][0]);
         if (!el) continue;
-        el.textContent = (checks[i][1] ? "✓" : "✗") + checks[i][2];
-        el.className = checks[i][1] ? "valid" : "";
+        el.textContent = (checks[i][1] ? "✓ " : "") + checks[i][2];
+        el.className = "rule-chip" + (checks[i][1] ? " valid" : "");
     }
 
 });
