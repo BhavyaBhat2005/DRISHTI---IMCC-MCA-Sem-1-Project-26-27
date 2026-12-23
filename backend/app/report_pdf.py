@@ -28,7 +28,7 @@ def generate_assessment_pdf_bytes(
     org_name = escape((user_info or {}).get("organisation") or "DRISHTI Workspace")
 
     a_name = escape(str(assessment.get("name") or "Privacy Policy Assessment"))
-    a_id = escape(str(assessment.get("id") or ""))
+    a_id = escape(str(assessment.get("assessment_no") or assessment.get("id") or ""))
     date_str = escape(str(assessment.get("display_date") or ""))
     source_label = escape(str(assessment.get("source_url") or assessment.get("filename") or ""))
     overall_status = escape(str(assessment.get("overall_status") or ""))
@@ -173,7 +173,7 @@ def generate_assessment_pdf_bytes(
             footer_rect = pymupdf.Rect(36, mediabox.height - 28, mediabox.width - 36, mediabox.height - 10)
             page.insert_textbox(
                 footer_rect,
-                f"DRISHTI Compliance Report  |  Assessment #{assessment.get('id')}  |  Page {idx} of {total_pages}",
+                f"DRISHTI Compliance Report  |  Assessment #{assessment.get('assessment_no') or assessment.get('id')}  |  Page {idx} of {total_pages}",
                 fontsize=8,
                 color=(0.36, 0.42, 0.51),
                 align=pymupdf.TEXT_ALIGN_CENTER,

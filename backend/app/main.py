@@ -12,6 +12,7 @@ import bcrypt
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
+import psycopg
 from psycopg.rows import dict_row
 
 from app.auth import create_access_token, get_current_payload, require_role
@@ -30,9 +31,16 @@ from app.pdf_extractor import (
     extract_pages_from_txt,
     validate_file,
 )
+from app.payments import (
+    ensure_credit_available,
+    grant_signup_credits,
+    router as payments_router,
+    spend_credit,
+)
 from app.report_pdf import generate_assessment_pdf_bytes
 from app.schemas import (
     AdminLoginRequest,
+    AdminUserStatusUpdate,
     FindingReviewUpdate,
     ForgotPasswordRequest,
     LegalLoginRequest,
@@ -58,6 +66,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 
 app = FastAPI()
+app.include_router(payments_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -128,8 +137,16 @@ def signup(data: SignupRequest):
             cursor.execute(query, values)
             new_user = cursor.fetchone()
 
-    # Welcome email is best-effort: never fail signup if SMTP is unreachable
-    send_welcome_email(data.full_name, data.email)
+            # Every new user starts with free credits (reports + AI usage)
+            grant_signup_credits(cursor, int(new_user["user_id"]))
+
+    # Welcome email is best-effort and non-blocking: never fail or slow down signup
+    import threading
+    threading.Thread(
+        target=send_welcome_email,
+        args=(data.full_name, data.email),
+        daemon=True,
+    ).start()
 
     return {
         "message": "Account created successfully",
@@ -379,7 +396,7 @@ def forgot_password(data: ForgotPasswordRequest):
         with connection.cursor() as cursor:
             # Check whether the email exists
             cursor.execute(
-                "SELECT user_id FROM users WHERE email = %s",
+                "SELECT user_id, full_name FROM users WHERE email = %s",
                 (data.email,),
             )
             user = cursor.fetchone()
@@ -411,7 +428,7 @@ def forgot_password(data: ForgotPasswordRequest):
 
     if otp_to_send:
         try:
-            send_otp_email(data.email, otp_to_send)
+            send_otp_email(data.email, otp_to_send, user_name=user[1] if user else "")
         except Exception:
             # Remove the unusable OTP if email sending fails
             with get_connection() as connection:
@@ -576,6 +593,7 @@ def _format_assessment_row(row):
     created_at = row.get("created_at")
     return {
         "id": row["id"],
+        "assessment_no": row.get("user_seq"),
         "name": row["name"],
         "filename": row["filename"],
         "file_type": row["file_type"],
@@ -610,7 +628,14 @@ def _persist_and_finalize_assessment(
     source_type: str = "upload",
     source_url: Optional[str] = None,
     stored_file_path: Optional[str] = None,
+    source_file_bytes: Optional[bytes] = None,
 ):
+    # Postgres text columns reject NUL bytes — strip them from user-facing strings
+    assessment_name = (assessment_name or "").replace("\x00", "")
+    source_url = (source_url or "").replace("\x00", "") or None
+    if doc_info and doc_info.get("filename"):
+        doc_info["filename"] = doc_info["filename"].replace("\x00", "")
+
     with get_connection() as connection:
         audit = run_db_compliance_audit(
             connection,
@@ -642,7 +667,7 @@ def _persist_and_finalize_assessment(
                     chunk_count, overall_status, coverage_percent, total_checks,
                     addressed_count, partial_count, not_identified_count,
                     manual_review_count, open_checks_count, category_coverage,
-                    authority_notes, proposed_notes, email_status
+                    authority_notes, proposed_notes, email_status, source_file_data
                 )
                 VALUES (
                     %s, %s, %s, %s, %s, %s,
@@ -650,7 +675,7 @@ def _persist_and_finalize_assessment(
                     %s, %s, %s, %s,
                     %s, %s, %s,
                     %s, %s, %s::jsonb,
-                    %s::jsonb, %s::jsonb, 'pending'
+                    %s::jsonb, %s::jsonb, 'pending', %s
                 )
                 RETURNING id, created_at
                 """,
@@ -678,10 +703,29 @@ def _persist_and_finalize_assessment(
                     json.dumps(audit["category_coverage"]),
                     json.dumps(audit["authority_notes"]),
                     json.dumps(audit["proposed_notes"]),
+                    psycopg.Binary(source_file_bytes) if source_file_bytes else None,
                 ),
             )
             saved = cursor.fetchone()
             assessment_id = saved["id"]
+
+            # Per-user serial number (Assessment #1, #2, ... for this user only)
+            cursor.execute(
+                """
+                SELECT COALESCE(MAX(user_seq), 0) + 1 AS seq
+                FROM assessments
+                WHERE user_id = %s
+                """,
+                (user_id,),
+            )
+            assessment_no = int(cursor.fetchone()["seq"])
+            cursor.execute(
+                "UPDATE assessments SET user_seq = %s WHERE id = %s",
+                (assessment_no, assessment_id),
+            )
+
+            # Each generated report spends 1 credit
+            spend_credit(cursor, user_id, "assessment", "assessment", assessment_id)
 
             for chunk in chunks:
                 cursor.execute(
@@ -786,6 +830,7 @@ def _persist_and_finalize_assessment(
             # Generate PDF report and store it on disk
             assessment_meta = {
                 "id": assessment_id,
+                "assessment_no": assessment_no,
                 "name": assessment_name,
                 "filename": doc_info["filename"],
                 "source_url": source_url,
@@ -807,10 +852,10 @@ def _persist_and_finalize_assessment(
                 proposed_notes=audit["proposed_notes"],
                 user_info=user_info,
             )
-            pdf_filename = f"DRISHTI_Report_{assessment_id}.pdf"
-            pdf_path = REPORTS_DIR / pdf_filename
-            pdf_path.write_bytes(pdf_bytes)
-            rel_pdf_path = pdf_path.relative_to(PROJECT_ROOT).as_posix()
+            pdf_filename = f"DRISHTI_Report_{assessment_no}.pdf"
+            # Store the report bytes in Neon (pdf_data) — no filesystem dependency.
+            # report_pdf_path is kept as a display/legacy marker only.
+            rel_pdf_path = f"db://assessments/{assessment_id}/{pdf_filename}"
 
             # Send PDF via Gmail SMTP if configured in backend/.env
             email_sent, email_status = send_report_email(
@@ -827,17 +872,19 @@ def _persist_and_finalize_assessment(
                 """
                 UPDATE assessments
                 SET report_pdf_path = %s,
+                    pdf_data = %s,
                     email_status = %s,
                     email_sent_at = CASE WHEN %s THEN NOW() ELSE NULL END
                 WHERE id = %s
                 """,
-                (rel_pdf_path, email_status, email_sent, assessment_id),
+                (rel_pdf_path, psycopg.Binary(pdf_bytes), email_status, email_sent, assessment_id),
             )
 
     return {
         "message": "Assessment completed against live DRISHTI database",
         "assessment": {
             "id": assessment_id,
+            "assessment_no": assessment_no,
             "user_id": user_id,
             "name": assessment_name,
             "industry": industry.strip(),
@@ -868,6 +915,9 @@ async def upload_assessment_document(
     frameworks: List[str] = Form(default=[]),
     payload: dict = Depends(get_current_payload),
 ):
+    user_id = int(payload.get("sub"))
+    ensure_credit_available(user_id)
+
     file_bytes = await file.read(MAX_FILE_SIZE_BYTES + 1)
     await file.close()
 
@@ -879,14 +929,12 @@ async def upload_assessment_document(
 
     full_text = "\n\n".join(p["text"] for p in pages)
     chunks = chunk_pages(pages)
-    user_id = int(payload.get("sub"))
 
-    # Persist uploaded user file so Admin can view/download it
+    # Source file bytes are stored in Neon (source_file_data); the path string
+    # is kept only as a marker for has_source_file / display purposes.
     safe_name = _safe_filename(file.filename or f"policy{ext}")
     stored_name = f"{user_id}_{uuid.uuid4().hex[:8]}_{safe_name}"
-    stored_abs = USER_UPLOADS_DIR / stored_name
-    stored_abs.write_bytes(file_bytes)
-    rel_stored_path = stored_abs.relative_to(PROJECT_ROOT).as_posix()
+    rel_stored_path = f"db://user_policies/{stored_name}"
 
     doc_info = {
         "filename": Path(file.filename or safe_name).name,
@@ -909,6 +957,7 @@ async def upload_assessment_document(
         source_type="upload",
         source_url=None,
         stored_file_path=rel_stored_path,
+        source_file_bytes=file_bytes,
     )
 
 
@@ -917,12 +966,14 @@ def assess_policy_url(
     data: UrlAssessmentRequest,
     payload: dict = Depends(get_current_payload),
 ):
+    user_id = int(payload.get("sub"))
+    ensure_credit_available(user_id)
+
     try:
         extracted = extract_policy_from_url(data.source_url)
     except DocumentExtractionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
-    user_id = int(payload.get("sub"))
     doc_info = {
         "filename": extracted["filename"],
         "file_type": "url",
@@ -993,7 +1044,7 @@ def list_assessments(
                        industry, frameworks, overall_status, coverage_percent,
                        total_checks, addressed_count, partial_count,
                        not_identified_count, manual_review_count,
-                       open_checks_count, created_at
+                       open_checks_count, user_seq, created_at
                 FROM assessments
                 WHERE {where_sql}
                 ORDER BY created_at DESC
@@ -1039,7 +1090,7 @@ def get_home_summary(payload: dict = Depends(get_current_payload)):
             cursor.execute(
                 """
                 SELECT id, name, filename, file_type, industry, frameworks,
-                       overall_status, coverage_percent, open_checks_count,
+                       overall_status, coverage_percent, open_checks_count, user_seq,
                        manual_review_count, addressed_count, total_checks, created_at
                 FROM assessments
                 WHERE user_id = %s
@@ -1124,7 +1175,7 @@ def get_dashboard_summary(
                            industry, frameworks, overall_status, coverage_percent,
                            total_checks, addressed_count, partial_count,
                            not_identified_count, manual_review_count,
-                           open_checks_count, category_coverage, created_at
+                           open_checks_count, category_coverage, user_seq, created_at
                     FROM assessments
                     WHERE user_id = %s
                       AND (%s = ANY(frameworks) OR %s = ANY(frameworks))
@@ -1140,7 +1191,7 @@ def get_dashboard_summary(
                            industry, frameworks, overall_status, coverage_percent,
                            total_checks, addressed_count, partial_count,
                            not_identified_count, manual_review_count,
-                           open_checks_count, category_coverage, created_at
+                           open_checks_count, category_coverage, user_seq, created_at
                     FROM assessments
                     WHERE user_id = %s
                     ORDER BY created_at DESC
@@ -1234,7 +1285,7 @@ def get_assessment_detail(
                            industry, frameworks, page_count, word_count, chunk_count,
                            overall_status, coverage_percent, total_checks, addressed_count,
                            partial_count, not_identified_count, manual_review_count,
-                           open_checks_count, category_coverage, authority_notes,
+                           open_checks_count, category_coverage, user_seq, authority_notes,
                            proposed_notes, created_at
                     FROM assessments
                     WHERE id = %s
@@ -1249,7 +1300,7 @@ def get_assessment_detail(
                            industry, frameworks, page_count, word_count, chunk_count,
                            overall_status, coverage_percent, total_checks, addressed_count,
                            partial_count, not_identified_count, manual_review_count,
-                           open_checks_count, category_coverage, authority_notes,
+                           open_checks_count, category_coverage, user_seq, authority_notes,
                            proposed_notes, created_at
                     FROM assessments
                     WHERE id = %s AND user_id = %s
@@ -1326,11 +1377,13 @@ def download_assessment_pdf(
             if not row:
                 raise HTTPException(status_code=404, detail="Assessment not found")
 
-            pdf_rel = row.get("report_pdf_path")
-            pdf_abs = (PROJECT_ROOT / pdf_rel) if pdf_rel else None
-            if pdf_abs and pdf_abs.is_file():
-                pdf_bytes = pdf_abs.read_bytes()
-            else:
+            pdf_bytes = row.get("pdf_data")
+            if not pdf_bytes:
+                pdf_rel = row.get("report_pdf_path")
+                pdf_abs = (PROJECT_ROOT / pdf_rel) if pdf_rel and not str(pdf_rel).startswith("db://") else None
+                if pdf_abs and pdf_abs.is_file():
+                    pdf_bytes = pdf_abs.read_bytes()
+            if not pdf_bytes:
                 cursor.execute(
                     "SELECT * FROM assessment_frameworks WHERE assessment_id = %s ORDER BY id",
                     (assessment_id,),
@@ -1355,7 +1408,8 @@ def download_assessment_pdf(
                     user_info=owner,
                 )
 
-    filename = f"DRISHTI_Report_{assessment_id}.pdf"
+    report_seq = row.get("user_seq") or assessment_id
+    filename = f"DRISHTI_Report_{report_seq}.pdf"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -1375,22 +1429,33 @@ def download_assessment_source_file(
         with connection.cursor(row_factory=dict_row) as cursor:
             if role == "admin":
                 cursor.execute(
-                    "SELECT filename, stored_file_path FROM assessments WHERE id = %s",
+                    "SELECT filename, file_type, stored_file_path, source_file_data FROM assessments WHERE id = %s",
                     (assessment_id,),
                 )
             else:
                 cursor.execute(
-                    "SELECT filename, stored_file_path FROM assessments WHERE id = %s AND user_id = %s",
+                    "SELECT filename, file_type, stored_file_path, source_file_data FROM assessments WHERE id = %s AND user_id = %s",
                     (assessment_id, user_id),
                 )
             row = cursor.fetchone()
 
-    if not row or not row.get("stored_file_path"):
+    if not row or (not row.get("stored_file_path") and not row.get("source_file_data")):
         raise HTTPException(status_code=404, detail="Source file not available for this assessment")
+
+    if row.get("source_file_data"):
+        media_type = {
+            "pdf": "application/pdf",
+            "txt": "text/plain",
+        }.get((row.get("file_type") or "").lower(), "application/octet-stream")
+        return Response(
+            content=bytes(row["source_file_data"]),
+            media_type=media_type,
+            headers={"Content-Disposition": f'attachment; filename="{row["filename"]}"'},
+        )
 
     abs_path = (PROJECT_ROOT / row["stored_file_path"]).resolve()
     if not abs_path.is_file() or PROJECT_ROOT not in abs_path.parents:
-        raise HTTPException(status_code=404, detail="Stored file not found on disk")
+        raise HTTPException(status_code=404, detail="Stored file not found")
 
     return FileResponse(path=str(abs_path), filename=row["filename"])
 
@@ -1411,7 +1476,15 @@ def update_finding_review(
     if data.status not in allowed_statuses:
         raise HTTPException(status_code=400, detail="Invalid finding status")
 
-    user_id = int(payload.get("sub"))
+    # Finding statuses are generated by the compliance engine and locked for users.
+    # Only admins may adjust them during manual review.
+    role = payload.get("role")
+    if role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Finding statuses are generated automatically and cannot be edited.",
+        )
+
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(
@@ -1421,7 +1494,7 @@ def update_finding_review(
                     manual_review = COALESCE(%s, manual_review),
                     explanation = COALESCE(%s, explanation),
                     recommendation = COALESCE(%s, recommendation)
-                WHERE id = %s AND user_id = %s
+                WHERE id = %s
                 RETURNING id, assessment_id, status, manual_review
                 """,
                 (
@@ -1430,7 +1503,6 @@ def update_finding_review(
                     data.explanation,
                     data.recommendation,
                     finding_id,
-                    user_id,
                 ),
             )
             updated = cursor.fetchone()
@@ -1542,7 +1614,7 @@ def admin_list_users(payload: dict = Depends(require_role("admin"))):
                 """
                 SELECT
                     u.user_id, u.full_name, u.email, u.organisation, u.industry,
-                    u.role, u.is_active, u.created_at,
+                    u.role, u.is_active, u.phone, u.created_at,
                     COUNT(a.id) AS assessment_count
                 FROM users u
                 LEFT JOIN assessments a ON a.user_id = u.user_id
@@ -1576,7 +1648,7 @@ def admin_list_assessments(payload: dict = Depends(require_role("admin"))):
                     a.industry, a.frameworks, a.overall_status, a.coverage_percent,
                     a.total_checks, a.addressed_count, a.partial_count,
                     a.not_identified_count, a.manual_review_count,
-                    a.open_checks_count, a.created_at,
+                    a.open_checks_count, a.user_seq, a.created_at,
                     u.full_name AS user_name, u.email AS user_email, u.organisation
                 FROM assessments a
                 JOIN users u ON u.user_id = a.user_id
@@ -1838,3 +1910,101 @@ def admin_audit_logs(payload: dict = Depends(require_role("admin"))):
             for r in rows
         ]
     }
+
+
+@app.patch("/admin/users/{user_id}/status")
+def admin_update_user_status(
+    user_id: int,
+    data: AdminUserStatusUpdate,
+    payload: dict = Depends(require_role("admin")),
+):
+    actor_id = int(payload.get("sub"))
+    if user_id == actor_id:
+        raise HTTPException(status_code=400, detail="You cannot deactivate your own admin account")
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                UPDATE users
+                SET is_active = %s,
+                    updated_at = NOW()
+                WHERE user_id = %s AND role = 'user'
+                RETURNING user_id, full_name, email, is_active
+                """,
+                (data.is_active, user_id),
+            )
+            updated = cursor.fetchone()
+            if not updated:
+                raise HTTPException(status_code=404, detail="User not found")
+
+            cursor.execute(
+                """
+                INSERT INTO regulatory_admin_audit_log
+                    (actor_id, action, entity_type, entity_id, reason, details)
+                VALUES (%s, %s, 'user', %s, %s, %s::jsonb)
+                """,
+                (
+                    actor_id,
+                    "USER_ACTIVATED" if data.is_active else "USER_DEACTIVATED",
+                    user_id,
+                    "Status changed by administrator",
+                    json.dumps({"email": updated["email"], "is_active": data.is_active}),
+                ),
+            )
+
+    return {
+        "message": f"User '{updated['full_name']}' {'activated' if data.is_active else 'deactivated'}.",
+        "user": updated,
+    }
+
+
+@app.delete("/admin/assessments/{assessment_id}")
+def admin_delete_assessment(
+    assessment_id: int,
+    reason: str = Query("Deleted by administrator"),
+    payload: dict = Depends(require_role("admin")),
+):
+    actor_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                "SELECT id, name, user_id FROM assessments WHERE id = %s",
+                (assessment_id,),
+            )
+            assessment = cursor.fetchone()
+            if not assessment:
+                raise HTTPException(status_code=404, detail="Assessment not found")
+
+            for table in ("findings", "assessment_chunks", "assessment_frameworks"):
+                cursor.execute(
+                    f"DELETE FROM {table} WHERE assessment_id = %s",
+                    (assessment_id,),
+                )
+
+            cursor.execute(
+                "DELETE FROM assessments WHERE id = %s RETURNING id",
+                (assessment_id,),
+            )
+
+            # Free the paid credit if this assessment had consumed one
+            cursor.execute(
+                "UPDATE payments SET assessment_id = NULL WHERE assessment_id = %s",
+                (assessment_id,),
+            )
+
+            cursor.execute(
+                """
+                INSERT INTO regulatory_admin_audit_log
+                    (actor_id, action, entity_type, entity_id, reason, details)
+                VALUES (%s, 'ASSESSMENT_DELETED', 'assessment', %s, %s, %s::jsonb)
+                """,
+                (
+                    actor_id,
+                    assessment_id,
+                    reason,
+                    json.dumps({"name": assessment["name"], "user_id": assessment["user_id"]}),
+                ),
+            )
+
+    return {"message": f"Assessment '{assessment['name']}' deleted."}

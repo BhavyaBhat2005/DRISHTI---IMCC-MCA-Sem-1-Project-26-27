@@ -3,6 +3,7 @@ import os
 import smtplib
 from email.message import EmailMessage
 from html import escape
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -13,23 +14,36 @@ logger = logging.getLogger(__name__)
 BRAND = "#162d4c"
 ACCENT = "#2f5a8a"
 
+LOGO_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "frontend" / "assets" / "drishti_logo.png"
+)
+LOGO_CID = "drishti-logo"
+
 
 def _base_html(title: str, body_html: str) -> str:
     """Shared branded HTML wrapper used by every DRISHTI email."""
     safe_title = escape(title)
+    logo_html = (
+        '<div style="display:inline-block;background:#ffffff;border-radius:10px;padding:9px 16px;margin-bottom:10px;">'
+        f'<img src="cid:{LOGO_CID}" alt="DRISHTI" height="40" '
+        'style="display:block;height:40px;width:auto;"/></div>'
+        if LOGO_PATH.is_file() else ""
+    )
     return f"""
-    <div style="background:#f4f6fa;padding:24px 0;font-family:Arial,Helvetica,sans-serif;">
-      <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e0e2e6;border-radius:8px;overflow:hidden;">
-        <div style="background:{BRAND};padding:18px 28px;">
-          <span style="color:#ffffff;font-size:18px;font-weight:bold;letter-spacing:1px;">DRISHTI</span>
-          <span style="color:#9db4d0;font-size:11px;display:block;margin-top:2px;">Digital Regulatory Intelligence System for Holistic Insights</span>
+    <div style="background:#eef1f6;padding:28px 12px;font-family:Arial,Helvetica,sans-serif;">
+      <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e0e2e6;border-radius:10px;overflow:hidden;">
+        <div style="background:linear-gradient(135deg,#162d4c 0%,#2f5a8a 100%);padding:26px 28px;text-align:center;">
+          {logo_html}
+          <div style="color:#ffffff;font-size:18px;font-weight:bold;letter-spacing:3px;">DRISHTI</div>
+          <div style="color:#c8d4e8;font-size:10px;letter-spacing:1px;margin-top:4px;text-transform:uppercase;">Digital Regulatory Intelligence</div>
         </div>
-        <div style="padding:28px;">
-          <h2 style="color:{BRAND};font-size:17px;margin:0 0 14px 0;">{safe_title}</h2>
+        <div style="padding:30px 32px;">
+          <h2 style="color:{BRAND};font-size:17px;margin:0 0 16px 0;letter-spacing:0.3px;">{safe_title}</h2>
           {body_html}
         </div>
-        <div style="background:#f4f6fa;border-top:1px solid #e0e2e6;padding:16px 28px;">
-          <p style="margin:0;font-size:11px;color:#858b94;line-height:1.6;">
+        <div style="background:#f7f9fc;border-top:1px solid #e6ebf2;padding:18px 32px;text-align:center;">
+          <p style="margin:0;font-size:11px;color:#8a93a3;line-height:1.7;">
             DRISHTI &middot; AI-assisted compliance assessment &middot; Not legal advice.<br/>
             If you did not expect this email, you can safely ignore it.
           </p>
@@ -47,6 +61,31 @@ def _send_message(to_email: str, subject: str, text_body: str, html_body: str,
     if not sender_email or not app_password:
         raise RuntimeError("EMAIL_ADDRESS / EMAIL_APP_PASSWORD not configured")
 
+    # Test mode: when EMAIL_REDIRECT_TO is set, every email is delivered to that
+    # address instead of the real recipient, with the intended recipient shown
+    # inside the message so you can tell who it was meant for.
+    redirect_to = (os.getenv("EMAIL_REDIRECT_TO") or "").strip()
+    intended_for = to_email
+    if redirect_to and to_email.strip().lower() != redirect_to.lower():
+        banner_html = (
+            '<div style="background:#fff4e5;border:1px solid #f0c36d;border-radius:6px;'
+            'padding:10px 14px;margin:0 0 18px 0;font-size:12px;color:#7a4d00;">'
+            '<b>TEST MODE</b> &mdash; this email was intended for '
+            f'<b>{escape(intended_for)}</b> but was redirected for testing.'
+            '</div>'
+        )
+        html_body = html_body.replace(
+            '<div style="padding:30px 32px;">',
+            '<div style="padding:30px 32px;">' + banner_html,
+            1,
+        )
+        text_body = (
+            f"[TEST MODE] Intended for: {intended_for}\n"
+            "(redirected for testing — not delivered to the real recipient)\n\n"
+            + text_body
+        )
+        to_email = redirect_to
+
     message = EmailMessage()
     message["Subject"] = subject
     message["From"] = sender_email
@@ -60,6 +99,16 @@ def _send_message(to_email: str, subject: str, text_body: str, html_body: str,
             maintype="application",
             subtype="pdf",
             filename=attachment["filename"],
+        )
+
+    # Inline logo so every email shows the DRISHTI brand without a hosted URL
+    if LOGO_PATH.is_file():
+        message.add_attachment(
+            LOGO_PATH.read_bytes(),
+            maintype="image",
+            subtype="png",
+            filename="drishti_logo.png",
+            cid=f"<{LOGO_CID}>",
         )
 
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
@@ -123,9 +172,11 @@ DRISHTI Team
         return False
 
 
-def send_otp_email(receiver_email: str, otp: str) -> None:
+def send_otp_email(receiver_email: str, otp: str, user_name: str = "") -> None:
     """Send the password-reset OTP. Raises on failure so the endpoint can respond."""
-    text_body = f"""Hello,
+    name = (user_name or "").strip() or "there"
+    safe_name = escape(name)
+    text_body = f"""Hello {name},
 
 We received a request to reset your DRISHTI account password.
 
@@ -142,7 +193,7 @@ DRISHTI Team
     html_body = _base_html(
         "Password Reset OTP",
         f"""
-        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello,</p>
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
         <p style="margin:0 0 16px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
           We received a request to reset your DRISHTI account password. Use the code below to continue.
         </p>
@@ -253,3 +304,86 @@ DRISHTI Team
     except Exception as exc:
         logger.warning("Report email to %s failed: %s", receiver_email, exc)
         return False, "failed"
+
+
+def send_payment_receipt_email(
+    receiver_email: str,
+    user_name: str,
+    receipt: dict,
+) -> bool:
+    """
+    Send a payment receipt email. Never raises — mail failure must not break
+    the payment flow. `receipt` is the dict returned by /payments/{id}/receipt.
+    """
+    name = (user_name or "").strip() or "there"
+    safe_name = escape(name)
+
+    def inr(amount_rupees) -> str:
+        return f"₹{float(amount_rupees or 0):,.2f}"
+
+    rows = [
+        ("Receipt No.", receipt.get("receipt_no") or "-"),
+        ("Date", receipt.get("paid_at") or receipt.get("created_at") or "-"),
+        ("Plan", (receipt.get("plan") or "-").title()),
+        ("Amount Paid", inr(receipt.get("amount") or 0)),
+        ("Credits Added", str(receipt.get("credits") or "-")),
+        ("Payment Method", (receipt.get("payment_method") or "Online").replace("_", " ").title()),
+        ("Transaction ID", receipt.get("razorpay_payment_id") or "-"),
+        ("Order ID", receipt.get("razorpay_order_id") or "-"),
+    ]
+
+    text_lines = [
+        f"Receipt No.: {receipt.get('receipt_no') or '-'}",
+        f"Date: {receipt.get('paid_at') or receipt.get('created_at') or '-'}",
+        f"Plan: {(receipt.get('plan') or '-').title()}",
+        f"Amount Paid: {inr(receipt.get('amount') or 0)}",
+        f"Credits Added: {receipt.get('credits') or '-'}",
+        f"Payment Method: {(receipt.get('payment_method') or 'Online').replace('_', ' ').title()}",
+        f"Transaction ID: {receipt.get('razorpay_payment_id') or '-'}",
+        "",
+        "Your subscription is now active. You can view this receipt anytime under Plan & Credits on your dashboard.",
+    ]
+    text_body = (
+        f"Hello {name},\n\n"
+        "Thank you for your payment. Your DRISHTI subscription receipt is below.\n\n"
+        + "\n".join(text_lines)
+        + "\n\nRegards,\nDRISHTI Team\n"
+    )
+
+    table_rows = "".join(
+        f"""
+        <tr>
+          <td style="padding:9px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #e6ebf2;">{escape(label)}</td>
+          <td style="padding:9px 14px;font-size:12px;color:#162d4c;text-align:right;border-top:1px solid #e6ebf2;"><b>{escape(str(value))}</b></td>
+        </tr>"""
+        for label, value in rows
+    )
+
+    html_body = _base_html(
+        "Payment Receipt",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 16px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          Thank you for your payment. Your DRISHTI subscription receipt is below.
+        </p>
+        <table style="width:100%;border-collapse:collapse;background:#f4f7fb;border:1px solid #d9e0ea;margin:0 0 16px 0;">
+          {table_rows}
+        </table>
+        <p style="margin:0;font-size:12px;color:#5b6b82;">
+          Your subscription is now active. You can view this receipt anytime under
+          <b>Plan &amp; credits</b> on your dashboard.
+        </p>
+        """,
+    )
+
+    try:
+        _send_message(
+            receiver_email,
+            f"DRISHTI Payment Receipt: {receipt.get('receipt_no') or ''}".strip(),
+            text_body,
+            html_body,
+        )
+        return True
+    except Exception as exc:
+        logger.warning("Receipt email to %s failed: %s", receiver_email, exc)
+        return False

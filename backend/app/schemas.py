@@ -3,6 +3,18 @@ import re
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
+def _smart_title(value: str) -> str:
+    """Title-case all-lower/all-upper words while preserving mixed-case names
+    (e.g. 'layla majnu' -> 'Layla Majnu', 'McDonald' stays 'McDonald')."""
+    words = []
+    for w in (value or "").split():
+        if w.islower() or w.isupper():
+            words.append(w.capitalize())
+        else:
+            words.append(w)
+    return " ".join(words)
+
+
 # Signup
 class SignupRequest(BaseModel):
     full_name: str
@@ -10,6 +22,11 @@ class SignupRequest(BaseModel):
     industry: str
     email: EmailStr
     password: str = Field(min_length=8)
+
+    @field_validator("full_name", "organisation")
+    @classmethod
+    def normalize_display_names(cls, value):
+        return _smart_title(value.strip()) if isinstance(value, str) else value
 
     @field_validator("password")
     @classmethod
@@ -90,6 +107,11 @@ class ProfileUpdateRequest(BaseModel):
     industry: Optional[str] = Field(default="", max_length=100)
     phone: Optional[str] = Field(default=None, max_length=20)
 
+    @field_validator("full_name", "organisation")
+    @classmethod
+    def normalize_display_names(cls, value):
+        return _smart_title(value.strip()) if isinstance(value, str) else value
+
 
 class UrlAssessmentRequest(BaseModel):
     source_url: str
@@ -103,6 +125,10 @@ class FindingReviewUpdate(BaseModel):
     manual_review: Optional[bool] = None
     explanation: Optional[str] = None
     recommendation: Optional[str] = None
+
+
+class AdminUserStatusUpdate(BaseModel):
+    is_active: bool
 
 
 # class admin_login(BaseModel):

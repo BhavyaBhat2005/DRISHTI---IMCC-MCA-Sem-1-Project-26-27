@@ -255,6 +255,7 @@ def clean_text(text):
     if not text:
         return ""
 
+    text = text.replace("\x00", "")
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = INVISIBLE_CHARS_RE.sub("", text)
     text = HYPHEN_WRAP_RE.sub(r"\1\2", text)

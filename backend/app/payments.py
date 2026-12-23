@@ -1,0 +1,633 @@
+"""
+Credits, subscriptions & payments for DRISHTI.
+
+Model:
+  - Every user gets FREE_CREDITS credits at signup (ledger reason 'signup_grant').
+    Credits are spent 1-per-action: compliance report today, AI usage later.
+  - When credits run out, the user must subscribe:
+      premium      ₹5,000 / month  -> 25 credits, 1 free legal consultation
+      institution  ₹10,000 / month -> 50 credits, 3 free legal consultations
+  - Legal consultations are for paid subscribers only. Consultations beyond the
+    plan allowance are charged per advisor experience tier:
+      1-5 yrs  -> ₹1,000 | 5-10 yrs -> ₹3,000 | 10-15+ yrs -> ₹5,000
+
+Keys are read from backend/.env:
+  RAZORPAY_KEY_ID      
+  RAZORPAY_KEY_SECRET  (server-only, used for order creation + signature checks)
+"""
+
+import hashlib
+import hmac
+import json
+import logging
+import os
+import threading
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+import requests
+from fastapi import APIRouter, Depends, HTTPException, Request
+from psycopg.rows import dict_row
+from pydantic import BaseModel
+
+from app.auth import get_current_payload
+from app.database import get_connection
+from app.email_service import send_payment_receipt_email
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix = "/payments", tags = ["payments"])
+
+FREE_CREDITS = 4
+ASSESSMENT_CREDIT_COST = 1
+
+PLANS = {
+    "premium": {
+        "price_inr": 5000,
+        "credits": 25,
+        "consultations": 1,
+        "duration_days": 30,
+    },
+    "institution": {
+        "price_inr": 10000,
+        "credits": 50,
+        "consultations": 3,
+        "duration_days": 30,
+    },
+}
+
+# Legal consultation pricing by advisor experience (INR)
+def consultation_price_inr(experience_years: Optional[int]) -> int:
+    years = experience_years if experience_years is not None else 0
+    if years <= 5:
+        return 1000
+    if years <= 10:
+        return 3000
+    return 5000
+
+RAZORPAY_API = "https://api.razorpay.com/v1"
+
+_METHOD_KEYS = ("card", "upi", "netbanking", "wallet", "emi", "paylater")
+
+
+def _method_fields(entity: dict) -> tuple[Optional[str], Optional[str]]:
+    """Extract (method, method_info_json) from a Razorpay payment entity."""
+    method = entity.get("method")
+    info = None
+    for key in _METHOD_KEYS:
+        sub = entity.get(key)
+        if isinstance(sub, dict) and sub:
+            info = json.dumps(sub)[:1000]
+            break
+    return method, info
+
+
+def _fetch_payment_method(payment_id: str) -> tuple[Optional[str], Optional[str]]:
+    """Fetch the payment from Razorpay to learn how it was paid (card/upi/...)."""
+    key_id, key_secret = _razorpay_keys()
+    if not key_id or not key_secret or not payment_id:
+        return None, None
+    try:
+        resp = requests.get(
+            f"{RAZORPAY_API}/payments/{payment_id}",
+            auth=(key_id, key_secret),
+            timeout=15,
+        )
+        if resp.ok:
+            return _method_fields(resp.json())
+    except requests.RequestException:
+        pass
+    return None, None
+
+
+def _razorpay_keys() -> tuple[str, str]:
+    return (
+        (os.getenv("RAZORPAY_KEY_ID") or "").strip(),
+        (os.getenv("RAZORPAY_KEY_SECRET") or "").strip(),
+    )
+
+
+def payments_configured() -> bool:
+    key_id, key_secret = _razorpay_keys()
+    return bool(key_id and key_secret)
+
+
+def grant_signup_credits(cursor, user_id: int) -> None:
+    """Called inside the signup transaction: 4 free credits for every new user."""
+    cursor.execute(
+        """
+        INSERT INTO credit_ledger (user_id, delta, reason)
+        VALUES (%s, %s, 'signup_grant')
+        """,
+        (user_id, FREE_CREDITS),
+    )
+
+
+def credit_balance(cursor, user_id: int) -> int:
+    cursor.execute(
+        "SELECT COALESCE(SUM(delta), 0) AS balance FROM credit_ledger WHERE user_id = %s",
+        (user_id,),
+    )
+    return int(cursor.fetchone()["balance"])
+
+
+def active_subscription(cursor, user_id: int) -> Optional[dict]:
+    cursor.execute(
+        """
+        SELECT * FROM subscriptions
+        WHERE user_id = %s AND status = 'active' AND expires_at > NOW()
+        ORDER BY expires_at DESC
+        LIMIT 1
+        """,
+        (user_id,),
+    )
+    return cursor.fetchone()
+
+
+def spend_credit(cursor, user_id: int, reason: str, reference_type: Optional[str] = None,
+                 reference_id: Optional[int] = None) -> None:
+    """Deduct 1 credit. Caller must ensure balance > 0 first."""
+    cursor.execute(
+        """
+        INSERT INTO credit_ledger (user_id, delta, reason, reference_type, reference_id)
+        VALUES (%s, %s, %s, %s, %s)
+        """,
+        (user_id, -ASSESSMENT_CREDIT_COST, reason, reference_type, reference_id),
+    )
+
+
+def ensure_credit_available(user_id: int, action: str = "generate this report") -> None:
+    """Raise 402 when the user has no credits left."""
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            balance = credit_balance(cursor, user_id)
+
+    if balance > 0:
+        return
+
+    raise HTTPException(
+        status_code=402,
+        detail={
+            "code": "credits_exhausted",
+            "message": (
+                f"Your free credits are used up. Subscribe to keep going — "
+                f"Premium ₹{PLANS['premium']['price_inr']}/month ({PLANS['premium']['credits']} credits) "
+                f"or Institution ₹{PLANS['institution']['price_inr']}/month ({PLANS['institution']['credits']} credits) "
+                f"to {action}."
+            ),
+            "balance": 0,
+            "plans": PLANS,
+        },
+    )
+
+
+def has_active_subscription(user_id: int) -> bool:
+    """Legal features are restricted to paid subscribers."""
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            return active_subscription(cursor, user_id) is not None
+
+
+class CreateOrderRequest(BaseModel):
+    plan: str
+
+
+class VerifyPaymentRequest(BaseModel):
+    razorpay_order_id: str
+    razorpay_payment_id: str
+    razorpay_signature: str
+
+
+@router.get("/config")
+def payment_config(payload: dict = Depends(get_current_payload)):
+    key_id, _ = _razorpay_keys()
+    return {
+        "key_id": key_id or None,
+        "currency": "INR",
+        "free_credits": FREE_CREDITS,
+        "assessment_cost": ASSESSMENT_CREDIT_COST,
+        "plans": {
+            name: {
+                "price_inr": p["price_inr"],
+                "credits": p["credits"],
+                "consultations": p["consultations"],
+                "duration_days": p["duration_days"],
+            }
+            for name, p in PLANS.items()
+        },
+        "legal_consultation_prices": {
+            "1-5 years": consultation_price_inr(3),
+            "5-10 years": consultation_price_inr(7),
+            "10-15+ years": consultation_price_inr(12),
+        },
+        "configured": payments_configured(),
+    }
+
+
+@router.get("/status")
+def payment_status(payload: dict = Depends(get_current_payload)):
+    user_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            balance = credit_balance(cursor, user_id)
+            sub = active_subscription(cursor, user_id)
+
+    sub_info = None
+    if sub:
+        sub_info = {
+            "plan": sub["plan"],
+            "status": sub["status"],
+            "credits_granted": sub["credits_granted"],
+            "consultations_allowance": sub["consultations_allowance"],
+            "consultations_used": sub["consultations_used"],
+            "consultations_remaining": max(
+                0, sub["consultations_allowance"] - sub["consultations_used"]
+            ),
+            "expires_at": sub["expires_at"].isoformat() if sub.get("expires_at") else None,
+        }
+
+    return {
+        "credit_balance": balance,
+        "free_credits_grant": FREE_CREDITS,
+        "assessment_cost": ASSESSMENT_CREDIT_COST,
+        "subscription": sub_info,
+        "is_paid_subscriber": sub_info is not None,
+        "payment_configured": payments_configured(),
+    }
+
+
+@router.post("/create-order")
+def create_order(
+    data: CreateOrderRequest,
+    payload: dict = Depends(get_current_payload),
+):
+    plan = (data.plan or "").strip().lower()
+    if plan not in PLANS:
+        raise HTTPException(status_code=400, detail="Invalid plan. Choose 'premium' or 'institution'.")
+
+    key_id, key_secret = _razorpay_keys()
+    if not key_id or not key_secret:
+        raise HTTPException(
+            status_code=503,
+            detail="Online payments are not configured yet. Please contact support.",
+        )
+
+    user_id = int(payload.get("sub"))
+    plan_cfg = PLANS[plan]
+    receipt = f"drishti_{user_id}_{plan}_{int(datetime.now(timezone.utc).timestamp())}"
+
+    try:
+        resp = requests.post(
+            f"{RAZORPAY_API}/orders",
+            auth=(key_id, key_secret),
+            json={
+                "amount": plan_cfg["price_inr"] * 100,
+                "currency": "INR",
+                "receipt": receipt,
+                "notes": {"user_id": str(user_id), "plan": plan, "product": "drishti_subscription"},
+            },
+            timeout=20,
+        )
+        resp.raise_for_status()
+        order = resp.json()
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"Could not create payment order: {exc}")
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                INSERT INTO payments (user_id, amount, status, kind, plan, razorpay_order_id)
+                VALUES (%s, %s, 'pending', 'subscription', %s, %s)
+                RETURNING id
+                """,
+                (user_id, plan_cfg["price_inr"], plan, order["id"]),
+            )
+            cursor.fetchone()
+
+    return {
+        "order_id": order["id"],
+        "key_id": key_id,
+        "amount": order["amount"],
+        "currency": order["currency"],
+        "plan": plan,
+        "price_inr": plan_cfg["price_inr"],
+        "credits": plan_cfg["credits"],
+        "consultations": plan_cfg["consultations"],
+    }
+
+
+@router.post("/verify")
+def verify_payment(
+    data: VerifyPaymentRequest,
+    payload: dict = Depends(get_current_payload),
+):
+    _, key_secret = _razorpay_keys()
+    if not key_secret:
+        raise HTTPException(status_code=503, detail="Payments are not configured.")
+
+    expected = hmac.new(
+        key_secret.encode(),
+        f"{data.razorpay_order_id}|{data.razorpay_payment_id}".encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+    if not hmac.compare_digest(expected, data.razorpay_signature):
+        raise HTTPException(status_code=400, detail="Payment signature verification failed.")
+
+    payment_method, payment_method_info = _fetch_payment_method(data.razorpay_payment_id)
+
+    user_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                UPDATE payments
+                SET status = 'paid',
+                    razorpay_payment_id = %s,
+                    payment_method = COALESCE(%s, payment_method),
+                    payment_method_info = COALESCE(%s, payment_method_info)
+                WHERE razorpay_order_id = %s
+                  AND user_id = %s
+                  AND status = 'pending'
+                RETURNING id, plan
+                """,
+                (
+                    data.razorpay_payment_id,
+                    payment_method,
+                    payment_method_info,
+                    data.razorpay_order_id,
+                    user_id,
+                ),
+            )
+            updated = cursor.fetchone()
+            if not updated:
+                raise HTTPException(status_code=404, detail="Payment order not found")
+
+            plan_cfg, expires_at, receipt_no = _activate_subscription(
+                cursor,
+                user_id=user_id,
+                plan=updated.get("plan"),
+                order_id=data.razorpay_order_id,
+                payment_id=data.razorpay_payment_id,
+                payment_ref_id=updated["id"],
+            )
+            plan = (updated.get("plan") or "premium").lower()
+            payment_id = updated["id"]
+
+    _dispatch_receipt_email(user_id, payment_id)
+
+    return {
+        "message": f"{plan.title()} plan activated — {plan_cfg['credits']} credits added.",
+        "plan": plan,
+        "credits_added": plan_cfg["credits"],
+        "consultations_allowance": plan_cfg["consultations"],
+        "expires_at": expires_at.isoformat(),
+        "payment_id": payment_id,
+        "receipt_no": receipt_no,
+        "amount": PLANS[plan]["price_inr"],
+    }
+
+
+def _activate_subscription(
+    cursor,
+    user_id: int,
+    plan: Optional[str],
+    order_id: str,
+    payment_id: str,
+    payment_ref_id: int,
+):
+    """Activate/extend the subscription and deposit plan credits into the ledger.
+    Must run inside the caller's transaction. Idempotent per payment row."""
+    plan = (plan or "premium").lower()
+    if plan not in PLANS:
+        plan = "premium"
+    plan_cfg = PLANS[plan]
+
+    cursor.execute(
+        """
+        SELECT expires_at FROM subscriptions
+        WHERE user_id = %s AND status = 'active' AND expires_at > NOW()
+        ORDER BY expires_at DESC
+        LIMIT 1
+        """,
+        (user_id,),
+    )
+    existing = cursor.fetchone()
+    base = existing["expires_at"] if existing else datetime.now(timezone.utc)
+    if base.tzinfo is None:
+        base = base.replace(tzinfo=timezone.utc)
+    expires_at = base + timedelta(days=plan_cfg["duration_days"])
+
+    cursor.execute(
+        """
+        UPDATE subscriptions
+        SET status = 'expired'
+        WHERE user_id = %s AND status = 'active'
+        """,
+        (user_id,),
+    )
+    cursor.execute(
+        """
+        INSERT INTO subscriptions (
+            user_id, plan, razorpay_order_id, razorpay_payment_id,
+            status, credits_granted, consultations_allowance,
+            consultations_used, started_at, expires_at
+        )
+        VALUES (%s, %s, %s, %s, 'active', %s, %s, 0, NOW(), %s)
+        """,
+        (
+            user_id, plan, order_id, payment_id,
+            plan_cfg["credits"], plan_cfg["consultations"], expires_at,
+        ),
+    )
+
+    cursor.execute(
+        """
+        INSERT INTO credit_ledger (user_id, delta, reason, reference_type, reference_id)
+        VALUES (%s, %s, 'subscription', 'payment', %s)
+        """,
+        (user_id, plan_cfg["credits"], payment_ref_id),
+    )
+
+    # Receipt number for this payment (same scheme will serve legal consults later)
+    receipt_no = f"DRI-{datetime.now(timezone.utc).year}-{payment_ref_id:05d}"
+    cursor.execute(
+        "UPDATE payments SET receipt_no = %s WHERE id = %s AND receipt_no IS NULL",
+        (receipt_no, payment_ref_id),
+    )
+    return plan_cfg, expires_at, receipt_no
+
+
+def _plan_credits(plan: Optional[str]) -> int:
+    return PLANS.get((plan or "premium").lower(), PLANS["premium"])["credits"]
+
+
+def _receipt_dict(row: dict) -> dict:
+    plan = (row.get("plan") or "").lower() or None
+    created = row.get("created_at")
+    plan_cfg = PLANS.get(plan or "", {})
+    return {
+        "id": row["id"],
+        "receipt_no": row.get("receipt_no"),
+        "kind": row.get("kind") or "subscription",
+        "plan": plan,
+        "plan_name": plan.title() if plan else None,
+        "amount": row.get("amount"),
+        "currency": "INR",
+        "status": row.get("status"),
+        "credits": plan_cfg.get("credits"),
+        "consultations": plan_cfg.get("consultations"),
+        "payment_method": row.get("payment_method"),
+        "payment_method_info": row.get("payment_method_info"),
+        "razorpay_order_id": row.get("razorpay_order_id"),
+        "razorpay_payment_id": row.get("razorpay_payment_id"),
+        "created_at": created.isoformat() if created else None,
+        "paid_at": created.isoformat() if created and row.get("status") == "paid" else None,
+    }
+
+
+def _dispatch_receipt_email(user_id: int, payment_id: int) -> None:
+    """Send the receipt email in a background thread — never blocks payment flow."""
+    def _work():
+        try:
+            with get_connection() as connection:
+                with connection.cursor(row_factory=dict_row) as cursor:
+                    cursor.execute("SELECT * FROM payments WHERE id = %s", (payment_id,))
+                    payment = cursor.fetchone()
+                    cursor.execute(
+                        "SELECT full_name, email FROM users WHERE user_id = %s",
+                        (user_id,),
+                    )
+                    user = cursor.fetchone() or {}
+            if payment and user.get("email"):
+                send_payment_receipt_email(
+                    user["email"],
+                    user.get("full_name") or "",
+                    _receipt_dict(payment),
+                )
+        except Exception as exc:
+            logger.warning("Receipt email dispatch failed for payment %s: %s", payment_id, exc)
+
+    threading.Thread(target=_work, daemon=True).start()
+
+
+@router.post("/webhook")
+async def razorpay_webhook(request: Request):
+    """Razorpay server-to-server callback. Verifies X-Razorpay-Signature with the
+    webhook secret, then fulfils the order even if the user closed the checkout tab.
+    Configure in Razorpay Dashboard -> Webhooks with events payment.captured & order.paid."""
+    webhook_secret = (os.getenv("RAZORPAY_WEBHOOK_SECRET") or "").strip()
+    if not webhook_secret:
+        raise HTTPException(status_code=503, detail="Payment webhook is not configured.")
+
+    body = await request.body()
+    signature = request.headers.get("x-razorpay-signature", "")
+    expected = hmac.new(webhook_secret.encode(), body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        raise HTTPException(status_code=400, detail="Invalid webhook signature.")
+
+    try:
+        event = json.loads(body)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid webhook payload.")
+
+    event_type = event.get("event") or ""
+    payload = event.get("payload") or {}
+
+    order_id = None
+    payment_id = None
+    webhook_method = None
+    webhook_method_info = None
+    if event_type == "payment.captured":
+        entity = (payload.get("payment") or {}).get("entity") or {}
+        order_id = entity.get("order_id")
+        payment_id = entity.get("id")
+        webhook_method, webhook_method_info = _method_fields(entity)
+    elif event_type == "order.paid":
+        order_entity = (payload.get("order") or {}).get("entity") or {}
+        payment_entity = (payload.get("payment") or {}).get("entity") or {}
+        order_id = order_entity.get("id") or payment_entity.get("order_id")
+        payment_id = payment_entity.get("id")
+        webhook_method, webhook_method_info = _method_fields(payment_entity)
+
+    if not order_id:
+        return {"status": "ignored", "event": event_type}
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            if not webhook_method and payment_id:
+                webhook_method, webhook_method_info = _fetch_payment_method(payment_id)
+
+            cursor.execute(
+                """
+                UPDATE payments
+                SET status = 'paid',
+                    razorpay_payment_id = COALESCE(%s, razorpay_payment_id),
+                    payment_method = COALESCE(%s, payment_method),
+                    payment_method_info = COALESCE(%s, payment_method_info)
+                WHERE razorpay_order_id = %s
+                  AND status = 'pending'
+                RETURNING id, user_id, plan
+                """,
+                (payment_id, webhook_method, webhook_method_info, order_id),
+            )
+            updated = cursor.fetchone()
+            if not updated:
+                # Already fulfilled (e.g. via /verify) — acknowledge, don't double-grant
+                return {"status": "already_processed", "order_id": order_id}
+
+            _, _, receipt_no = _activate_subscription(
+                cursor,
+                user_id=int(updated["user_id"]),
+                plan=updated.get("plan"),
+                order_id=order_id,
+                payment_id=payment_id or "",
+                payment_ref_id=updated["id"],
+            )
+            fulfilled_user_id = int(updated["user_id"])
+            fulfilled_payment_id = updated["id"]
+
+    _dispatch_receipt_email(fulfilled_user_id, fulfilled_payment_id)
+    return {"status": "fulfilled", "order_id": order_id, "receipt_no": receipt_no}
+
+
+@router.get("/history")
+def payment_history(payload: dict = Depends(get_current_payload)):
+    """All payments made by the current user (subscriptions now, legal consults later)."""
+    user_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT * FROM payments
+                WHERE user_id = %s
+                ORDER BY created_at DESC
+                """,
+                (user_id,),
+            )
+            rows = cursor.fetchall()
+    return {"payments": [_receipt_dict(r) for r in rows]}
+
+
+@router.get("/{payment_id}/receipt")
+def payment_receipt(
+    payment_id: int,
+    payload: dict = Depends(get_current_payload),
+):
+    """Receipt detail for a single payment — used by the on-screen receipt view."""
+    user_id = int(payload.get("sub"))
+    role = payload.get("role")
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            if role == "admin":
+                cursor.execute("SELECT * FROM payments WHERE id = %s", (payment_id,))
+            else:
+                cursor.execute(
+                    "SELECT * FROM payments WHERE id = %s AND user_id = %s",
+                    (payment_id, user_id),
+                )
+            row = cursor.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    return _receipt_dict(row)
