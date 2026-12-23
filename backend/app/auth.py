@@ -11,8 +11,19 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
 
 
+def _require_secret_key() -> str:
+    if not SECRET_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="SECRET_KEY is not configured in backend/.env",
+        )
+    return SECRET_KEY
+
+
 # Function to decode and verify JWT token
 def decode_access_token(token: str):
+    if not SECRET_KEY:
+        return None
     try:
         payload = jwt.decode(
             token,
@@ -83,6 +94,7 @@ def require_role(*allowed_roles: str):
 
 # Function to generate JWT token
 def create_access_token(data: dict):
+    secret = _require_secret_key()
     to_encode = data.copy()
 
     expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
@@ -93,7 +105,7 @@ def create_access_token(data: dict):
 
     token = jwt.encode(
         to_encode,
-        SECRET_KEY,
+        secret,
         algorithm=ALGORITHM
     )
 
