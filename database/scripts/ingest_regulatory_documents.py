@@ -219,9 +219,9 @@ def extract_dpdp_rules_sections(pages):
                 else:
                     continue
 
-            # Stop at the beginning of the First Schedule.
-            if re.search(
-                r"\bFIRST\s+SCHEDULE\b",
+            # Stop only at the standalone First Schedule heading (not inline references).
+            if re.match(
+                r"^(?:THE\s+)?FIRST\s+SCHEDULE\s*$",
                 line,
                 re.IGNORECASE
             ):
@@ -274,6 +274,144 @@ def extract_dpdp_rules_sections(pages):
         "all 23 main Rules found exactly once."
     )
 
+    return sections
+
+
+# =========================================================
+# SPECIAL PARSER: CERT-IN DIRECTIONS (i)-(vi)
+# =========================================================
+
+CERTIN_DIRECTION_RE = re.compile(
+    r"^\s*\((?P<label>i|ii|iii|iv|v|vi|vii|viii|ix|x)\)\s*(?P<body>.+)$",
+    re.IGNORECASE
+)
+
+
+def extract_certin_directions(pages):
+    """
+    Extract main operative directions (i)-(vi) from CERT-In 70B(6) PDF.
+    Stops before the Annexure definitions.
+    """
+    sections = []
+    current = None
+    started = False
+
+    for page_data in pages:
+        pno = page_data["page"]
+        for raw_line in page_data["text"].splitlines():
+            line = clean_line(raw_line)
+            if not line or re.match(r"^Page\s+\d+\s+of\s+\d+$", line, re.I):
+                continue
+
+            if started and re.match(r"^And\s+whereas,\s+the\s+meaning", line, re.I):
+                break
+            if started and re.match(r"^Annexure\s+I\b", line, re.I):
+                break
+
+            match = CERTIN_DIRECTION_RE.match(line)
+            if match:
+                label = match.group("label").lower()
+                # Ignore stray preamble parentheticals until direction (i)
+                if not started and label != "i":
+                    continue
+                started = True
+                if current:
+                    sections.append(current)
+                current = {
+                    "section_no": f"({label})",
+                    "content": [line],
+                    "page_start": pno,
+                    "page_end": pno
+                }
+            elif current:
+                current["content"].append(line)
+                current["page_end"] = pno
+
+    if current:
+        sections.append(current)
+
+    return [
+        {
+            "section_no": s["section_no"],
+            "content": "\n".join(s["content"]).strip(),
+            "page_start": s["page_start"],
+            "page_end": s["page_end"]
+        }
+        for s in sections
+        if len("\n".join(s["content"]).strip()) >= 40
+    ]
+
+
+# =========================================================
+# SPECIAL PARSER: IT RULES (dedupe stray footnote hits)
+# =========================================================
+
+def extract_it_rules_sections(pages):
+    """
+    Extract main Rules 1-19 (including 4A/4B/4C etc.) from IT Rules PDF.
+    Filters out stray date/footnote lines such as '26.02.2026, ...'.
+    """
+    raw_sections = extract_legal_sections(pages)
+    results = []
+    seen = set()
+    for sec in raw_sections:
+        no = sec["section_no"]
+        # Skip stray date prefixes like '26' followed by '.02.2026'
+        if sec["content"].startswith(f"{no}.") and re.match(r"^\d{1,2}\.\d{2}\.\d{4}", sec["content"]):
+            continue
+        m = re.match(r"^(\d+)", no)
+        if not m or int(m.group(1)) > 30:
+            continue
+        if no in seen:
+            # Append continuation to existing rule if shorter fragment
+            continue
+        seen.add(no)
+        results.append(sec)
+    return results
+
+
+# =========================================================
+# GENERIC FALLBACK SECTION CHUNKER (for non-numbered PDFs)
+# =========================================================
+
+def extract_generic_sections(pages, max_chars=2500):
+    """Fallback paragraph/page chunker for admin-uploaded regulatory PDFs without numbered sections."""
+    sections = []
+    buffer = []
+    buf_len = 0
+    page_start = 1
+    page_end = 1
+    idx = 1
+
+    for page_data in pages:
+        pno = page_data["page"]
+        text = clean_line(page_data["text"].replace("\n", " "))
+        if not text:
+            continue
+        if not buffer:
+            page_start = pno
+        if buf_len + len(text) > max_chars and buffer:
+            sections.append({
+                "section_no": f"Part {idx}",
+                "content": "\n\n".join(buffer),
+                "page_start": page_start,
+                "page_end": page_end
+            })
+            idx += 1
+            buffer = []
+            buf_len = 0
+            page_start = pno
+        buffer.append(text[:max_chars])
+        buf_len += len(text[:max_chars])
+        page_end = pno
+
+    if buffer:
+        sections.append({
+            "section_no": f"Part {idx}",
+            "content": "\n\n".join(buffer),
+            "page_start": page_start,
+            "page_end": page_end
+        })
     return sections
 
 
@@ -343,6 +481,38 @@ CATEGORY_KEYWORDS = {
         "cross-border",
         "outside india",
         "transfer outside"
+    ],
+
+    "Intermediary due diligence": [
+        "intermediary",
+        "due diligence",
+        "social media",
+        "take down",
+        "unlawful",
+        "publisher",
+        "terms and conditions",
+        "privacy policy"
+    ],
+
+    "Grievance redressal": [
+        "grievance",
+        "grievance officer",
+        "complaint",
+        "redressal",
+        "appellate"
+    ],
+
+    "Incident reporting": [
+        "incident",
+        "6 hours",
+        "six hours",
+        "cert-in",
+        "logs",
+        "180 days",
+        "ntp",
+        "synchronise",
+        "point of contact",
+        "kyc"
     ]
 }
 
@@ -506,7 +676,7 @@ def insert_source_document(
             document["name"],
             path.name,
             document["document_type"],
-            str(path.relative_to(ROOT)),
+            str(path.relative_to(ROOT).as_posix()),
             sha256,
             document.get("publication_date"),
             document.get("effective_date"),
@@ -526,10 +696,12 @@ def insert_legal_sections(
     cursor,
     regulation_id,
     sections,
-    categories
+    categories,
+    activate=False
 ):
     inserted_chunks = 0
     inserted_requirements = 0
+    approval_status = "approved" if activate else "pending"
 
     for section in sections:
 
@@ -575,11 +747,12 @@ def insert_legal_sections(
                 category,
                 concept_groups,
                 approval_status,
+                approved_at,
                 extraction_status
             )
             VALUES (
                 %s, %s, %s, %s, %s, %s,
-                'pending', 'extracted'
+                %s, CASE WHEN %s THEN NOW() ELSE NULL END, 'extracted'
             )
             """,
             (
@@ -588,7 +761,9 @@ def insert_legal_sections(
                 section["section_no"],
                 section["content"],
                 category,
-                concept_groups
+                concept_groups,
+                approval_status,
+                activate
             )
         )
 
@@ -597,11 +772,235 @@ def insert_legal_sections(
     return inserted_chunks, inserted_requirements
 
 
+def create_regulatory_event_if_missing(
+    cursor,
+    source_id,
+    related_reg_id,
+    document,
+    activate=False
+):
+    cursor.execute(
+        """
+        SELECT id FROM regulatory_events
+        WHERE source_document_id = %s
+          AND is_deleted = FALSE
+        LIMIT 1
+        """,
+        (source_id,)
+    )
+    existing = cursor.fetchone()
+    if existing:
+        return existing[0], False
+
+    status = "active" if activate else "draft"
+    cursor.execute(
+        """
+        INSERT INTO regulatory_events (
+            source_document_id,
+            related_regulation_document_id,
+            event_type,
+            title,
+            description,
+            publication_date,
+            effective_date,
+            processing_status,
+            status,
+            approved_at
+        )
+        VALUES (
+            %s, %s, %s, %s, %s,
+            %s, %s, 'extracted', %s,
+            CASE WHEN %s THEN NOW() ELSE NULL END
+        )
+        RETURNING id
+        """,
+        (
+            source_id,
+            related_reg_id,
+            document.get("document_type", "notification"),
+            document["name"],
+            document.get("version_label") or document.get("document_type"),
+            document.get("publication_date"),
+            document.get("effective_date"),
+            status,
+            activate
+        )
+    )
+    return cursor.fetchone()[0], True
+
+
+def resolve_sections_for_document(framework_key, filename, pages):
+    if framework_key == "DPDP" and filename == "DPDP_Rules_2025.pdf":
+        return extract_dpdp_rules_sections(pages)
+    if framework_key == "CERT_IN" and "70B" in filename:
+        return extract_certin_directions(pages)
+    if framework_key == "IT_RULES" and "Intermediary Guidelines" in filename:
+        return extract_it_rules_sections(pages)
+    sections = extract_legal_sections(pages)
+    if not sections:
+        sections = extract_generic_sections(pages)
+    return sections
+
+
+def lookup_parent_regulation_id(cursor, framework_id, parent_filename, regulation_ids, all_docs):
+    if not parent_filename:
+        return None
+    if parent_filename in regulation_ids:
+        return regulation_ids[parent_filename]
+    meta = next((d for d in all_docs if d["filename"] == parent_filename), None)
+    if meta:
+        cursor.execute(
+            """
+            SELECT id FROM regulation_documents
+            WHERE framework_id = %s
+              AND name = %s
+              AND version_label = %s
+              AND is_deleted = FALSE
+            ORDER BY id LIMIT 1
+            """,
+            (framework_id, meta["name"], meta["version_label"])
+        )
+        row = cursor.fetchone()
+        if row:
+            return row[0]
+    return None
+
+
+def ingest_single_pdf(
+    conn,
+    framework_key,
+    file_path,
+    document_name,
+    version_label,
+    document_type="notification",
+    load_as_regulation=True,
+    activate=True,
+    actor_id=None,
+    publication_date=None,
+    effective_date=None,
+    source_url=None,
+):
+    """
+    Reusable single-PDF ingestion entry point for Admin uploads.
+    Uses the exact same tables and parsers as the CLI batch script.
+    """
+    path = Path(file_path).resolve()
+    config = load_config()
+    fw_cfg = config["frameworks"].get(framework_key)
+    categories = fw_cfg.get("categories", []) if fw_cfg else []
+
+    pages, full_text = extract_pdf_pages(path)
+    sha256 = calculate_sha256(path)
+    sections = (
+        resolve_sections_for_document(framework_key, path.name, pages)
+        if load_as_regulation
+        else []
+    )
+    if load_as_regulation and not sections:
+        raise ValueError(f"No extractable sections found in {path.name}")
+
+    doc_meta = {
+        "filename": path.name,
+        "name": document_name,
+        "version_label": version_label,
+        "document_type": document_type,
+        "load_as_regulation": load_as_regulation,
+        "publication_date": publication_date,
+        "effective_date": effective_date,
+        "source_url": source_url,
+    }
+
+    with conn.cursor() as cursor:
+        framework_id = get_framework_id(cursor, framework_key)
+        source_id = get_existing_source(cursor, sha256)
+        source_created = False
+        if source_id is None:
+            source_id = insert_source_document(
+                cursor, framework_id, doc_meta, path, sha256, full_text
+            )
+            source_created = True
+            if actor_id:
+                cursor.execute(
+                    "UPDATE regulatory_source_documents SET uploaded_by = %s WHERE id = %s",
+                    (actor_id, source_id)
+                )
+
+        reg_id = None
+        chunks_added = 0
+        reqs_added = 0
+        event_id = None
+
+        if load_as_regulation:
+            reg_id, _ = get_regulation_document(cursor, framework_id, doc_meta)
+            if activate:
+                cursor.execute(
+                    """
+                    UPDATE regulation_documents
+                    SET status = 'active',
+                        approved_by = COALESCE(%s, approved_by),
+                        approved_at = COALESCE(approved_at, NOW()),
+                        created_by = COALESCE(created_by, %s),
+                        last_updated_by = COALESCE(%s, last_updated_by),
+                        last_updated_date = NOW()
+                    WHERE id = %s
+                    """,
+                    (actor_id, actor_id, actor_id, reg_id)
+                )
+            cursor.execute(
+                "SELECT COUNT(*) FROM regulation_chunks WHERE reg_id = %s",
+                (reg_id,)
+            )
+            if cursor.fetchone()[0] == 0:
+                chunks_added, reqs_added = insert_legal_sections(
+                    cursor, reg_id, sections, categories, activate=activate
+                )
+        else:
+            event_id, _ = create_regulatory_event_if_missing(
+                cursor, source_id, None, doc_meta, activate=activate
+            )
+
+        cursor.execute(
+            """
+            INSERT INTO regulatory_admin_audit_log
+                (actor_id, action, entity_type, entity_id, reason, details)
+            VALUES (%s, 'PDF_INGESTED', %s, %s, %s, %s::jsonb)
+            """,
+            (
+                actor_id,
+                "regulation_document" if load_as_regulation else "regulatory_source_document",
+                reg_id or source_id,
+                f"Uploaded {path.name} under {framework_key}",
+                json.dumps({
+                    "framework_key": framework_key,
+                    "filename": path.name,
+                    "document_type": document_type,
+                    "load_as_regulation": load_as_regulation,
+                    "activated": activate,
+                    "chunks_added": chunks_added,
+                    "requirements_added": reqs_added,
+                    "source_created": source_created,
+                })
+            )
+        )
+
+    return {
+        "framework_key": framework_key,
+        "source_document_id": source_id,
+        "regulation_document_id": reg_id,
+        "event_id": event_id,
+        "page_count": len(pages),
+        "char_count": len(full_text),
+        "chunks_added": chunks_added,
+        "requirements_added": reqs_added,
+        "status": "active" if activate else "draft",
+    }
+
+
 # =========================================================
 # MAIN INGESTION WORKFLOW
 # =========================================================
 
-def ingest_framework(framework_key, dry_run=False):
+def ingest_framework(framework_key, dry_run=False, activate=False):
 
     config = load_config()
 
@@ -646,15 +1045,11 @@ def ingest_framework(framework_key, dry_run=False):
 
         if document["load_as_regulation"]:
 
-            # Use the dedicated parser for DPDP Rules.
-            if (
-                framework_key == "DPDP"
-                and filename == "DPDP_Rules_2025.pdf"
-            ):
-                sections = extract_dpdp_rules_sections(pages)
-
-            else:
-                sections = extract_legal_sections(pages)
+            sections = resolve_sections_for_document(
+                framework_key,
+                filename,
+                pages
+            )
 
             if not sections:
                 raise ValueError(
@@ -703,6 +1098,7 @@ def ingest_framework(framework_key, dry_run=False):
         "regulation_documents": 0,
         "chunks": 0,
         "requirements": 0,
+        "events": 0,
         "skipped_legal_documents": 0
     }
 
@@ -716,6 +1112,7 @@ def ingest_framework(framework_key, dry_run=False):
             )
 
             regulation_ids = {}
+            source_ids = {}
 
             # -------------------------------------------------
             # STEP 4: Insert source documents and legal records
@@ -749,7 +1146,9 @@ def ingest_framework(framework_key, dry_run=False):
                         document["filename"]
                     )
 
-                # Only Acts and Rules configured as legal
+                source_ids[document["filename"]] = source_id
+
+                # Only Acts, Rules and Directions configured as legal
                 # regulations get regulation_documents records.
                 if document["load_as_regulation"]:
 
@@ -758,6 +1157,18 @@ def ingest_framework(framework_key, dry_run=False):
                         framework_id,
                         document
                     )
+
+                    if activate:
+                        cursor.execute(
+                            """
+                            UPDATE regulation_documents
+                            SET status = 'active',
+                                approved_at = COALESCE(approved_at, NOW()),
+                                last_updated_date = NOW()
+                            WHERE id = %s
+                            """,
+                            (regulation_id,)
+                        )
 
                     regulation_ids[
                         document["filename"]
@@ -782,7 +1193,13 @@ def ingest_framework(framework_key, dry_run=False):
                 if not parent_filename:
                     continue
 
-                parent_id = regulation_ids.get(parent_filename)
+                parent_id = lookup_parent_regulation_id(
+                    cursor,
+                    framework_id,
+                    parent_filename,
+                    regulation_ids,
+                    documents
+                )
 
                 if parent_id is None:
                     raise ValueError(
@@ -806,7 +1223,7 @@ def ingest_framework(framework_key, dry_run=False):
                 )
 
             # -------------------------------------------------
-            # STEP 6: Insert chunks and requirements
+            # STEP 6: Insert chunks/requirements & non-normative events
             # -------------------------------------------------
 
             for item in prepared:
@@ -814,6 +1231,22 @@ def ingest_framework(framework_key, dry_run=False):
                 document = item["metadata"]
 
                 if not document["load_as_regulation"]:
+                    parent_id = lookup_parent_regulation_id(
+                        cursor,
+                        framework_id,
+                        document.get("parent"),
+                        regulation_ids,
+                        documents
+                    )
+                    _, ev_created = create_regulatory_event_if_missing(
+                        cursor,
+                        source_ids[document["filename"]],
+                        parent_id,
+                        document,
+                        activate=activate
+                    )
+                    if ev_created:
+                        totals["events"] += 1
                     continue
 
                 regulation_id = regulation_ids[
@@ -845,7 +1278,8 @@ def ingest_framework(framework_key, dry_run=False):
                     cursor,
                     regulation_id,
                     item["sections"],
-                    framework.get("categories", [])
+                    framework.get("categories", []),
+                    activate=activate
                 )
 
                 totals["chunks"] += chunks
@@ -898,13 +1332,20 @@ if __name__ == "__main__":
         help="Extract and validate without database writes"
     )
 
+    parser.add_argument(
+        "--activate",
+        action="store_true",
+        help="Mark ingested normative documents as active and requirements as approved"
+    )
+
     args = parser.parse_args()
 
     try:
 
         ingest_framework(
             args.framework.upper(),
-            args.dry_run
+            args.dry_run,
+            args.activate
         )
 
     except Exception as error:
