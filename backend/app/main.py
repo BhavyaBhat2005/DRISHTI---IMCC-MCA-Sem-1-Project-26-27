@@ -41,8 +41,12 @@ from app.payments import (
 )
 from app.report_pdf import generate_assessment_pdf_bytes
 from app.schemas import (
+    AdminClauseCreate,
+    AdminClauseUpdate,
     AdminLoginRequest,
+    AdminRegDocUpdate,
     AdminUserStatusUpdate,
+    ConsultationCreateRequest,
     FindingReviewUpdate,
     ForgotPasswordRequest,
     LegalLoginRequest,
@@ -1734,7 +1738,7 @@ def admin_list_regulatory_documents(
                 LEFT JOIN regulatory_frameworks rf ON rf.id = rd.framework_id
                 LEFT JOIN regulatory_requirements rr ON rr.reg_id = rd.id
                 WHERE {where_reg}
-                GROUP BY rd.id, rf.framework_key, rf.framework_name, rf.category_type
+                GROUP BY rd.id, rf.framework_key, rf.framework_name, rf.category_type, rf.display_order
                 ORDER BY rf.display_order NULLS LAST, rd.id DESC
                 """,
                 tuple(params_reg),
@@ -2047,3 +2051,423 @@ def admin_delete_assessment(
             )
 
     return {"message": f"Assessment '{assessment['name']}' deleted."}
+
+
+@app.patch("/admin/regulatory-documents/{doc_id}")
+def admin_update_regulatory_document(
+    doc_id: int,
+    data: AdminRegDocUpdate,
+    payload: dict = Depends(require_role("admin")),
+):
+    actor_id = int(payload.get("sub"))
+    allowed_statuses = {"draft", "active", "superseded", "archived"}
+    if data.status is not None and data.status not in allowed_statuses:
+        raise HTTPException(status_code=400, detail="Invalid document status")
+
+    eff_date = None
+    if data.effective_date:
+        try:
+            eff_date = datetime.fromisoformat(data.effective_date).date()
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid effective_date format (use YYYY-MM-DD)")
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                "SELECT id, name, version_label, status, framework_id FROM regulation_documents WHERE id = %s AND is_deleted = FALSE",
+                (doc_id,),
+            )
+            existing = cursor.fetchone()
+            if not existing:
+                raise HTTPException(status_code=404, detail="Regulation document not found")
+
+            framework_id = existing["framework_id"]
+            if data.framework_key:
+                cursor.execute(
+                    "SELECT id FROM regulatory_frameworks WHERE framework_key = %s",
+                    (data.framework_key.strip().upper(),),
+                )
+                fw = cursor.fetchone()
+                if not fw:
+                    raise HTTPException(status_code=400, detail="Unknown regulatory framework")
+                framework_id = fw["id"]
+
+            new_name = data.name.strip() if data.name is not None else existing["name"]
+            new_version = data.version_label.strip() if data.version_label is not None else existing["version_label"]
+            new_status = data.status if data.status is not None else existing["status"]
+
+            cursor.execute(
+                """
+                UPDATE regulation_documents
+                SET name = %s,
+                    version_label = %s,
+                    status = %s,
+                    framework_id = %s,
+                    effective_date = COALESCE(%s, effective_date),
+                    last_updated_by = %s,
+                    last_updated_date = NOW()
+                WHERE id = %s
+                RETURNING id, name, version_label, status, effective_date
+                """,
+                (new_name, new_version, new_status, framework_id, eff_date, actor_id, doc_id),
+            )
+            updated = cursor.fetchone()
+
+            cursor.execute(
+                """
+                INSERT INTO regulatory_admin_audit_log
+                    (actor_id, action, entity_type, entity_id, reason, details)
+                VALUES (%s, 'REGULATION_UPDATED', 'regulation_document', %s, %s, %s::jsonb)
+                """,
+                (
+                    actor_id,
+                    doc_id,
+                    (data.reason or "Updated by administrator").strip(),
+                    json.dumps({
+                        "name": updated["name"],
+                        "version_label": updated["version_label"],
+                        "status": updated["status"],
+                    }),
+                ),
+            )
+
+    return {"message": f"Updated '{updated['name']}' successfully.", "document": updated}
+
+
+@app.get("/admin/regulatory-documents/{doc_id}/clauses")
+def admin_list_document_clauses(
+    doc_id: int,
+    payload: dict = Depends(require_role("admin")),
+):
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT rd.id, rd.name, rd.version_label, rd.status, rf.framework_key, rf.framework_name
+                FROM regulation_documents rd
+                LEFT JOIN regulatory_frameworks rf ON rf.id = rd.framework_id
+                WHERE rd.id = %s AND rd.is_deleted = FALSE
+                """,
+                (doc_id,),
+            )
+            doc = cursor.fetchone()
+            if not doc:
+                raise HTTPException(status_code=404, detail="Regulation document not found")
+
+            cursor.execute(
+                """
+                SELECT id, clause_no, clause, category, approval_status, created_at
+                FROM regulatory_requirements
+                WHERE reg_id = %s AND is_deleted = FALSE
+                ORDER BY id ASC
+                """,
+                (doc_id,),
+            )
+            clauses = cursor.fetchall()
+
+    return {"document": doc, "clauses": clauses}
+
+
+@app.post("/admin/regulatory-documents/{doc_id}/clauses")
+def admin_create_document_clause(
+    doc_id: int,
+    data: AdminClauseCreate,
+    payload: dict = Depends(require_role("admin")),
+):
+    actor_id = int(payload.get("sub"))
+    allowed_approval = {"pending", "approved", "rejected"}
+    if data.approval_status not in allowed_approval:
+        raise HTTPException(status_code=400, detail="Invalid approval status")
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                "SELECT id, name FROM regulation_documents WHERE id = %s AND is_deleted = FALSE",
+                (doc_id,),
+            )
+            doc = cursor.fetchone()
+            if not doc:
+                raise HTTPException(status_code=404, detail="Regulation document not found")
+
+            approved_by = actor_id if data.approval_status == "approved" else None
+            cursor.execute(
+                """
+                INSERT INTO regulatory_requirements
+                    (reg_id, clause_no, clause, category, approval_status, approved_by, approved_at, is_deleted)
+                VALUES (%s, %s, %s, %s, %s, %s, CASE WHEN %s = 'approved' THEN NOW() ELSE NULL END, FALSE)
+                RETURNING id, clause_no, clause, category, approval_status, created_at
+                """,
+                (
+                    doc_id,
+                    data.clause_no.strip(),
+                    data.clause.strip(),
+                    (data.category or "").strip() or None,
+                    data.approval_status,
+                    approved_by,
+                    data.approval_status,
+                ),
+            )
+            created = cursor.fetchone()
+
+            cursor.execute(
+                """
+                INSERT INTO regulatory_admin_audit_log
+                    (actor_id, action, entity_type, entity_id, reason, details)
+                VALUES (%s, 'CLAUSE_ADDED', 'regulatory_requirement', %s, %s, %s::jsonb)
+                """,
+                (
+                    actor_id,
+                    created["id"],
+                    f"Added clause {created['clause_no']} to {doc['name']}",
+                    json.dumps({"reg_id": doc_id, "clause_no": created["clause_no"]}),
+                ),
+            )
+
+    return {"message": f"Clause '{created['clause_no']}' added.", "clause": created}
+
+
+@app.patch("/admin/regulatory-clauses/{clause_id}")
+def admin_update_document_clause(
+    clause_id: int,
+    data: AdminClauseUpdate,
+    payload: dict = Depends(require_role("admin")),
+):
+    actor_id = int(payload.get("sub"))
+    allowed_approval = {"pending", "approved", "rejected"}
+    if data.approval_status is not None and data.approval_status not in allowed_approval:
+        raise HTTPException(status_code=400, detail="Invalid approval status")
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT id, reg_id, clause_no, clause, category, approval_status
+                FROM regulatory_requirements
+                WHERE id = %s AND is_deleted = FALSE
+                """,
+                (clause_id,),
+            )
+            existing = cursor.fetchone()
+            if not existing:
+                raise HTTPException(status_code=404, detail="Clause not found")
+
+            new_clause_no = data.clause_no.strip() if data.clause_no is not None else existing["clause_no"]
+            new_clause = data.clause.strip() if data.clause is not None else existing["clause"]
+            new_category = data.category.strip() if data.category is not None else existing["category"]
+            new_approval = data.approval_status if data.approval_status is not None else existing["approval_status"]
+
+            cursor.execute(
+                """
+                UPDATE regulatory_requirements
+                SET clause_no = %s,
+                    clause = %s,
+                    category = %s,
+                    approval_status = %s,
+                    approved_by = CASE WHEN %s = 'approved' THEN %s ELSE approved_by END,
+                    approved_at = CASE WHEN %s = 'approved' THEN NOW() ELSE approved_at END
+                WHERE id = %s
+                RETURNING id, reg_id, clause_no, clause, category, approval_status
+                """,
+                (
+                    new_clause_no,
+                    new_clause,
+                    new_category or None,
+                    new_approval,
+                    new_approval,
+                    actor_id,
+                    new_approval,
+                    clause_id,
+                ),
+            )
+            updated = cursor.fetchone()
+
+            cursor.execute(
+                """
+                INSERT INTO regulatory_admin_audit_log
+                    (actor_id, action, entity_type, entity_id, reason, details)
+                VALUES (%s, 'CLAUSE_UPDATED', 'regulatory_requirement', %s, %s, %s::jsonb)
+                """,
+                (
+                    actor_id,
+                    clause_id,
+                    (data.reason or "Updated by administrator").strip(),
+                    json.dumps({"clause_no": updated["clause_no"], "approval_status": updated["approval_status"]}),
+                ),
+            )
+
+    return {"message": f"Clause '{updated['clause_no']}' updated.", "clause": updated}
+
+
+@app.delete("/admin/regulatory-clauses/{clause_id}")
+def admin_delete_document_clause(
+    clause_id: int,
+    reason: str = Query("Removed by administrator"),
+    payload: dict = Depends(require_role("admin")),
+):
+    actor_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                UPDATE regulatory_requirements
+                SET is_deleted = TRUE,
+                    deleted_at = NOW(),
+                    deleted_by = %s
+                WHERE id = %s AND is_deleted = FALSE
+                RETURNING id, reg_id, clause_no
+                """,
+                (actor_id, clause_id),
+            )
+            deleted = cursor.fetchone()
+            if not deleted:
+                raise HTTPException(status_code=404, detail="Clause not found")
+
+            cursor.execute(
+                """
+                INSERT INTO regulatory_admin_audit_log
+                    (actor_id, action, entity_type, entity_id, reason, details)
+                VALUES (%s, 'CLAUSE_DELETED', 'regulatory_requirement', %s, %s, %s::jsonb)
+                """,
+                (
+                    actor_id,
+                    clause_id,
+                    reason,
+                    json.dumps({"reg_id": deleted["reg_id"], "clause_no": deleted["clause_no"]}),
+                ),
+            )
+
+    return {"message": f"Clause '{deleted['clause_no']}' removed."}
+
+
+@app.get("/legal/advisors")
+def list_legal_advisors():
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT u.user_id, u.full_name, u.email,
+                       p.bar_id, p.specialization, p.consultation_fee, p.is_verified
+                FROM users u
+                JOIN legal_advisor_profiles p ON p.user_id = u.user_id
+                WHERE u.role = 'legal_advisor' AND u.is_active = TRUE
+                ORDER BY u.user_id
+                """
+            )
+            rows = cursor.fetchall()
+
+    return {
+        "advisors": [
+            {
+                "user_id": r["user_id"],
+                "full_name": r["full_name"],
+                "email": r["email"],
+                "bar_id": r["bar_id"],
+                "specialization": r["specialization"] or "Data privacy & regulatory compliance",
+                "consultation_fee": float(r["consultation_fee"]) if r["consultation_fee"] is not None else None,
+                "is_verified": bool(r["is_verified"]),
+            }
+            for r in rows
+        ]
+    }
+
+
+@app.post("/consultations")
+def create_consultation(
+    data: ConsultationCreateRequest,
+    payload: dict = Depends(get_current_payload),
+):
+    user_id = int(payload.get("sub"))
+    scheduled_at = None
+    if data.preferred_date:
+        try:
+            scheduled_at = datetime.fromisoformat(data.preferred_date).replace(tzinfo=timezone.utc)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid preferred date")
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            fee_amount = None
+            if data.advisor_id:
+                cursor.execute(
+                    "SELECT consultation_fee FROM legal_advisor_profiles WHERE user_id = %s",
+                    (data.advisor_id,),
+                )
+                adv = cursor.fetchone()
+                if not adv:
+                    raise HTTPException(status_code=404, detail="Selected legal advisor not found")
+                fee_amount = adv["consultation_fee"]
+
+            cursor.execute(
+                """
+                INSERT INTO consultations
+                    (user_id, advisor_id, assessment_id, findings_id, query,
+                     scheduled_at, timezone, time_slot, fee_amount, status)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'requested')
+                RETURNING id, status, fee_amount, created_at
+                """,
+                (
+                    user_id,
+                    data.advisor_id,
+                    data.assessment_id,
+                    data.findings_id,
+                    data.query.strip(),
+                    scheduled_at,
+                    data.timezone,
+                    data.time_slot,
+                    fee_amount,
+                ),
+            )
+            row = cursor.fetchone()
+
+    return {
+        "message": "Consultation requested successfully",
+        "consultation_id": row["id"],
+        "status": row["status"],
+        "fee_amount": float(row["fee_amount"]) if row["fee_amount"] is not None else None,
+        "created_at": row["created_at"].isoformat(),
+    }
+
+
+@app.get("/consultations")
+def list_my_consultations(payload: dict = Depends(get_current_payload)):
+    user_id = int(payload.get("sub"))
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT c.id, c.advisor_id, c.assessment_id, c.query, c.scheduled_at,
+                       c.timezone, c.time_slot, c.fee_amount, c.status,
+                       c.advisor_response, c.created_at,
+                       u.full_name AS advisor_name,
+                       a.name AS assessment_name
+                FROM consultations c
+                LEFT JOIN users u ON u.user_id = c.advisor_id
+                LEFT JOIN assessments a ON a.id = c.assessment_id
+                WHERE c.user_id = %s
+                ORDER BY c.created_at DESC
+                """,
+                (user_id,),
+            )
+            rows = cursor.fetchall()
+
+    return {
+        "consultations": [
+            {
+                "id": r["id"],
+                "advisor_id": r["advisor_id"],
+                "advisor_name": r["advisor_name"] or "Assigned Advisor",
+                "assessment_id": r["assessment_id"],
+                "assessment_name": r["assessment_name"] or "General Consultation",
+                "query": r["query"] or "",
+                "scheduled_at": r["scheduled_at"].isoformat() if r["scheduled_at"] else None,
+                "timezone": r["timezone"] or "Asia/Kolkata",
+                "time_slot": r["time_slot"] or "",
+                "fee_amount": float(r["fee_amount"]) if r["fee_amount"] is not None else None,
+                "status": r["status"],
+                "advisor_response": r["advisor_response"] or "",
+                "created_at": r["created_at"].isoformat() if r["created_at"] else None,
+            }
+            for r in rows
+        ]
+    }

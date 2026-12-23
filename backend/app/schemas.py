@@ -157,4 +157,38 @@ class AdminUserStatusUpdate(BaseModel):
     is_active: bool
 
 
+class AdminRegDocUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    version_label: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    status: Optional[str] = None
+    framework_key: Optional[str] = None
+    effective_date: Optional[str] = None
+    reason: Optional[str] = "Updated by administrator"
+
+
+class AdminClauseCreate(BaseModel):
+    clause_no: str = Field(min_length=1, max_length=100)
+    clause: str = Field(min_length=3)
+    category: Optional[str] = Field(default="", max_length=100)
+    approval_status: str = "approved"
+
+
+class AdminClauseUpdate(BaseModel):
+    clause_no: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    clause: Optional[str] = Field(default=None, min_length=3)
+    category: Optional[str] = Field(default=None, max_length=100)
+    approval_status: Optional[str] = None
+    reason: Optional[str] = "Updated by administrator"
+
+
+class ConsultationCreateRequest(BaseModel):
+    advisor_id: Optional[int] = None
+    assessment_id: Optional[int] = None
+    findings_id: Optional[int] = None
+    query: str = Field(min_length=5)
+    preferred_date: Optional[str] = None
+    timezone: str = "Asia/Kolkata"
+    time_slot: Optional[str] = None
+
+
 # class admin_login(BaseModel):

@@ -33,7 +33,7 @@
         </div>
 
         <!-- Advisor Cards -->
-        <div class="grid-3">
+        <div class="grid-3" id="advisor-cards-grid">
           <section class="card advisor is-selected" data-advisor-id="adv-meera">
             <div class="eyebrow eyebrow-muted">Independent advisor</div>
             <h3>Adv. Meera Iyer</h3>
@@ -134,19 +134,8 @@
           <!-- Consultation History -->
           <section class="card">
             <h2 class="mb-md">Consultation history</h2>
-            <div class="history-item">
-              <small>03 Dec 2026</small>
-              <strong>Retention &amp; deletion review</strong>
-              <small>Adv. Meera Iyer</small>
-              <div class="done">Completed &middot; Report available</div>
-              <a href="legal-report.html?id=LC-2026-008" class="btn">Open legal report</a>
-            </div>
-            <div class="history-item">
-              <small>19 Nov 2026</small>
-              <strong>Vendor transfer safeguards</strong>
-              <small>Adv. Arjun Rao</small>
-              <div class="done">Completed &middot; Follow-up pending</div>
-              <a href="legal-report.html?id=LC-2026-005" class="btn">Open legal report</a>
+            <div id="consultation-history-list">
+              <p class="small muted">Loading consultation history...</p>
             </div>
             <p class="small muted">Consultation records are visible only to authorised workspace members.</p>
           </section>
