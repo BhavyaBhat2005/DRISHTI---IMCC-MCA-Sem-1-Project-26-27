@@ -7,5 +7,9 @@ email-validator
 python-jose[cryptography]
 pymupdf
 python-multipart
+requests
+beautifulsoup4
+# JS-rendering fallback for URL crawling (headless Chrome):
+selenium
 # Optional: uncomment when storing/querying vector embeddings from Python
 # pgvector

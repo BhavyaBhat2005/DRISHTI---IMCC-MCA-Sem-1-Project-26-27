@@ -84,4 +84,25 @@ class ResetPasswordRequest(BaseModel):
         return value
 
 
+class ProfileUpdateRequest(BaseModel):
+    full_name: str = Field(min_length=1, max_length=150)
+    organisation: Optional[str] = Field(default="", max_length=150)
+    industry: Optional[str] = Field(default="", max_length=100)
+    phone: Optional[str] = Field(default=None, max_length=20)
+
+
+class UrlAssessmentRequest(BaseModel):
+    source_url: str
+    name: Optional[str] = "Website Privacy Policy"
+    industry: Optional[str] = ""
+    frameworks: list[str] = Field(default_factory=list)
+
+
+class FindingReviewUpdate(BaseModel):
+    status: str
+    manual_review: Optional[bool] = None
+    explanation: Optional[str] = None
+    recommendation: Optional[str] = None
+
+
 # class admin_login(BaseModel):
