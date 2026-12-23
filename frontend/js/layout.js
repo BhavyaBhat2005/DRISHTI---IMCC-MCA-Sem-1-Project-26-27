@@ -42,8 +42,8 @@ function buildNavLinks(tabs, activePage) {
 function loadWorkspaceLayout() {
   const activePage = document.body.getAttribute("data-page") || "";
   const crumb = document.body.getAttribute("data-crumb") || "Workspace";
-  const workspaceName = "Northstar Technologies";
-  const userName = localStorage.getItem("drishti_user_name") || "Ananya Sharma";
+  const workspaceName = getUserItem("organisation") || "Your Workspace";
+  const userName = getUserItem("full_name") || "Account";
 
   const sidebar = document.getElementById("app-sidebar");
   if (sidebar) {
@@ -53,8 +53,18 @@ function loadWorkspaceLayout() {
       '<nav class="nav">' + buildNavLinks(WORKSPACE_TABS, activePage) + "</nav>" +
       '<div class="sidebar-bottom">' +
         buildNavLinks(WORKSPACE_BOTTOM_LINKS, activePage) +
+        '<a href="#" id="workspace-logout-link"><span class="icon icon-gear"></span>Sign out</a>' +
         '<div class="private-note"><strong>Private by design</strong>Your documents stay within your workspace.</div>' +
       "</div>";
+
+    const logoutLink = document.getElementById("workspace-logout-link");
+    if (logoutLink) {
+      logoutLink.addEventListener("click", function (event) {
+        event.preventDefault();
+        clearUserSession();
+        window.location.href = "index.html";
+      });
+    }
   }
 
   const topbar = document.getElementById("app-topbar");

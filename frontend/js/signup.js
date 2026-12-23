@@ -1,3 +1,4 @@
+const SIGNUP_API = (typeof API_URL !== "undefined") ? API_URL : "http://127.0.0.1:8000";
 
 // ---------------------------------
 // PASSWORD VALIDATION
@@ -5,32 +6,38 @@
 
 const passwordInput = document.getElementById("signup-password");
 
+function passwordRules(password) {
+    return {
+        length: password.length >= 8,
+        uppercase: /[A-Z]/.test(password),
+        lowercase: /[a-z]/.test(password),
+        number: /[0-9]/.test(password),
+        special: /[^A-Za-z0-9]/.test(password)
+    };
+}
+
+function isPasswordValid(rules) {
+    return rules.length && rules.uppercase && rules.lowercase && rules.number && rules.special;
+}
+
 passwordInput.addEventListener("input", function() {
 
-    const password = passwordInput.value;
+    const rules = passwordRules(passwordInput.value);
 
-    // Check password conditions
-    const lengthValid = password.length >= 8;
-    const uppercaseValid = /[A-Z]/.test(password);
-    const lowercaseValid = /[a-z]/.test(password);
-    const numberValid = /[0-9]/.test(password);
-    const specialValid = /[^A-Za-z0-9]/.test(password);
+    const checks = [
+        ["length-check", rules.length, " At least 8 characters"],
+        ["uppercase-check", rules.uppercase, " One uppercase letter (A-Z)"],
+        ["lowercase-check", rules.lowercase, " One lowercase letter (a-z)"],
+        ["number-check", rules.number, " One number (0-9)"],
+        ["special-check", rules.special, " One special character (@, #, !)"]
+    ];
 
-    // Display validation results
-    document.getElementById("length-check").textContent =
-        (lengthValid ? "✓" : "✗") + " At least 8 characters";
-
-    document.getElementById("uppercase-check").textContent =
-        (uppercaseValid ? "✓" : "✗") + " One uppercase letter (A-Z)";
-
-    document.getElementById("lowercase-check").textContent =
-        (lowercaseValid ? "✓" : "✗") + " One lowercase letter (a-z)";
-
-    document.getElementById("number-check").textContent =
-        (numberValid ? "✓" : "✗") + " One number (0-9)";
-
-    document.getElementById("special-check").textContent =
-        (specialValid ? "✓" : "✗") + " One special character (@, #, !)";
+    for (let i = 0; i < checks.length; i++) {
+        const el = document.getElementById(checks[i][0]);
+        if (!el) continue;
+        el.textContent = (checks[i][1] ? "✓" : "✗") + checks[i][2];
+        el.className = checks[i][1] ? "valid" : "";
+    }
 
 });
 
@@ -43,35 +50,67 @@ document.getElementById("signup").addEventListener("submit", async function(even
 
     event.preventDefault();
 
+    const messageEl = document.getElementById("signup-message");
+
     // Get values from signup form
-    const full_name = document.getElementById("full-name").value;
-    const organisation = document.getElementById("organisation").value;
+    const full_name = document.getElementById("full-name").value.trim();
+    const organisation = document.getElementById("organisation").value.trim();
     const industry = document.getElementById("industry").value;
-    const email = document.getElementById("signup-email").value;
+    const email = document.getElementById("signup-email").value.trim();
     const password = document.getElementById("signup-password").value;
 
-    // Send data to FastAPI
-    const response = await fetch("http://127.0.0.1:8000/auth/signup", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            full_name: full_name,
-            organisation: organisation,
-            industry: industry,
-            email: email,
-            password: password
-        })
-    });
+    if (!isPasswordValid(passwordRules(password))) {
+        messageEl.textContent = "Password does not meet all requirements listed above.";
+        messageEl.className = "form-message show error";
+        return;
+    }
 
-    const result = await response.json();
+    const submitBtn = this.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Creating workspace...";
 
-    // Display response
-    if (response.ok) {
-        alert("Account created successfully!");
-    } else {
-        alert(JSON.stringify(result, null, 2));
+    try {
+        const response = await fetch(SIGNUP_API + "/auth/signup", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                full_name: full_name,
+                organisation: organisation,
+                industry: industry,
+                email: email,
+                password: password
+            })
+        });
+
+        const result = await response.json().catch(function () { return {}; });
+
+        if (response.ok) {
+            // Switch to the login tab and prefill the email
+            showLogin();
+            document.getElementById("login-email").value = email;
+            const loginMsg = document.getElementById("login-message");
+            loginMsg.textContent = "Account created successfully! Check your email for a welcome note, then log in.";
+            loginMsg.className = "form-message show success";
+            document.getElementById("signup").reset();
+        } else {
+            const detail = result.detail;
+            const text = typeof detail === "string"
+                ? detail
+                : (Array.isArray(detail)
+                    ? detail.map(function (item) { return item.msg || JSON.stringify(item); }).join("\n")
+                    : "Could not create account. Please try again.");
+            messageEl.textContent = text;
+            messageEl.className = "form-message show error";
+        }
+    } catch (err) {
+        messageEl.textContent = "Could not reach the server. Is the backend running?";
+        messageEl.className = "form-message show error";
+        console.error(err);
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Create workspace →";
     }
 
 });

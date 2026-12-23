@@ -1,3 +1,4 @@
+const API_BASE = (typeof API_URL !== "undefined") ? API_URL : "http://127.0.0.1:8000";
 
 // ---------------------------------
 // FORM SWITCHING FUNCTIONS
@@ -46,15 +47,69 @@ function showResetPassword() {
 
 
 // ---------------------------------
+// INLINE FORM MESSAGES
+// ---------------------------------
+
+function showAuthMessage(elementId, text, type) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    el.textContent = text;
+    el.className = "form-message show " + (type || "error");
+}
+
+function clearAuthMessage(elementId) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    el.textContent = "";
+    el.className = "form-message";
+}
+
+async function postAuth(path, payload) {
+    const response = await fetch(API_BASE + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+    const result = await response.json().catch(function () { return {}; });
+    return { ok: response.ok, status: response.status, result: result };
+}
+
+function authErrorText(result) {
+    const detail = result && result.result ? result.result.detail : null;
+    if (!detail) return "Something went wrong. Please try again.";
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) {
+        return detail.map(function (item) {
+            return item.msg || JSON.stringify(item);
+        }).join("\n");
+    }
+    return JSON.stringify(detail);
+}
+
+
+// ---------------------------------
 // FORGOT PASSWORD NAVIGATION
 // ---------------------------------
 
 document.getElementById("forgot-password-link").addEventListener("click", function(event) {
     event.preventDefault();
+    clearAuthMessage("otp-request-message");
+    clearAuthMessage("otp-message");
+    clearAuthMessage("reset-message");
     showForgotPassword();
 });
 
 document.getElementById("back-to-login").addEventListener("click", function(event) {
+    event.preventDefault();
+    showLogin();
+});
+
+document.getElementById("otp-back-to-login").addEventListener("click", function(event) {
+    event.preventDefault();
+    showLogin();
+});
+
+document.getElementById("reset-back-to-login").addEventListener("click", function(event) {
     event.preventDefault();
     showLogin();
 });
@@ -70,42 +125,36 @@ let resetEmail = "";
 
 // STEP 1: SEND OTP
 
+async function requestOtp() {
+    const { ok, result } = await postAuth("/auth/forgot-password", { email: resetEmail });
+    return { ok: ok, message: ok ? result.message : authErrorText({ result: result }) };
+}
+
 document.getElementById("send-otp-form").addEventListener("submit", async function(event) {
 
     event.preventDefault();
 
-    resetEmail = document.getElementById("reset-email").value;
+    resetEmail = document.getElementById("reset-email").value.trim();
+    clearAuthMessage("otp-request-message");
+
+    const submitBtn = this.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Sending...";
 
     try {
-
-        const response = await fetch("http://127.0.0.1:8000/auth/forgot-password", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                email: resetEmail
-            })
-        });
-
-        const result = await response.json();
-
-        if (response.ok) {
-
-            alert(result.message);
+        const outcome = await requestOtp();
+        if (outcome.ok) {
+            showAuthMessage("otp-request-message", outcome.message, "success");
             showVerifyOTP();
-
         } else {
-
-            alert(result.detail);
-
+            showAuthMessage("otp-request-message", outcome.message, "error");
         }
-
     } catch (error) {
-
-        alert("Could not reach the server.");
+        showAuthMessage("otp-request-message", "Could not reach the server. Is the backend running?", "error");
         console.error(error);
-
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Send OTP →";
     }
 });
 
@@ -116,100 +165,124 @@ document.getElementById("otp-form").addEventListener("submit", async function(ev
 
     event.preventDefault();
 
-    const otp = document.getElementById("otp").value;
+    const otp = document.getElementById("otp").value.trim();
+    clearAuthMessage("otp-message");
+
+    const submitBtn = this.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Verifying...";
 
     try {
-
-        const response = await fetch("http://127.0.0.1:8000/auth/verify-otp", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                email: resetEmail,
-                otp: otp
-            })
+        const { ok, result } = await postAuth("/auth/verify-otp", {
+            email: resetEmail,
+            otp: otp
         });
 
-        const result = await response.json();
-
-        if (response.ok) {
-
-            alert("OTP verified successfully!");
-            showResetPassword();
-
+        if (ok) {
+            showAuthMessage("otp-message", "OTP verified successfully!", "success");
+            setTimeout(showResetPassword, 600);
         } else {
-
-            alert(result.detail);
-
+            showAuthMessage("otp-message", authErrorText({ result: result }), "error");
         }
-
     } catch (error) {
-
-        alert("Could not reach the server.");
+        showAuthMessage("otp-message", "Could not reach the server. Is the backend running?", "error");
         console.error(error);
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Verify OTP →";
+    }
+});
 
+// Resend OTP from the verify step
+document.getElementById("otp-resend").addEventListener("click", async function(event) {
+    event.preventDefault();
+    if (!resetEmail) {
+        showLogin();
+        return;
+    }
+    this.textContent = "Sending...";
+    try {
+        const outcome = await requestOtp();
+        showAuthMessage("otp-message", outcome.ok
+            ? "A new OTP has been sent to your email."
+            : outcome.message, outcome.ok ? "success" : "error");
+    } catch (error) {
+        showAuthMessage("otp-message", "Could not reach the server.", "error");
+    } finally {
+        this.textContent = "Resend OTP";
     }
 });
 
 
 // STEP 3: RESET PASSWORD
 
+// Live confirm-password match hint
+const newPwInput = document.getElementById("new-password");
+const confirmPwInput = document.getElementById("confirm-password");
+const matchHint = document.getElementById("reset-match-hint");
+
+function updateMatchHint() {
+    if (!matchHint) return;
+    const a = newPwInput.value;
+    const b = confirmPwInput.value;
+    if (!a && !b) {
+        matchHint.textContent = "";
+        matchHint.className = "password-hint";
+        return;
+    }
+    if (a && b && a === b) {
+        matchHint.textContent = "✓ Passwords match";
+        matchHint.className = "password-hint ok";
+    } else {
+        matchHint.textContent = "Passwords do not match";
+        matchHint.className = "password-hint bad";
+    }
+}
+
+if (newPwInput && confirmPwInput) {
+    newPwInput.addEventListener("input", updateMatchHint);
+    confirmPwInput.addEventListener("input", updateMatchHint);
+}
+
 document.getElementById("reset-form").addEventListener("submit", async function(event) {
 
     event.preventDefault();
 
-    const newPassword = document.getElementById("new-password").value;
-    const confirmPassword = document.getElementById("confirm-password").value;
+    const newPassword = newPwInput.value;
+    const confirmPassword = confirmPwInput.value;
 
     if (newPassword !== confirmPassword) {
-
-        alert("Passwords do not match.");
+        showAuthMessage("reset-message", "Passwords do not match.", "error");
         return;
-
     }
 
-    try {
+    clearAuthMessage("reset-message");
 
-        const response = await fetch("http://127.0.0.1:8000/auth/reset-password", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                email: resetEmail,
-                new_password: newPassword,
-                confirm_password: confirmPassword
-            })
+    const submitBtn = this.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Resetting...";
+
+    try {
+        const { ok, result } = await postAuth("/auth/reset-password", {
+            email: resetEmail,
+            new_password: newPassword,
+            confirm_password: confirmPassword
         });
 
-        const result = await response.json();
-
-        if (response.ok) {
-
-            alert("Password reset successfully. Please log in.");
-
+        if (ok) {
+            showAuthMessage("reset-message", "Password reset successfully. Redirecting to login...", "success");
             resetEmail = "";
-
             document.getElementById("reset-form").reset();
             document.getElementById("otp-form").reset();
-
-            showLogin();
-
+            setTimeout(showLogin, 1200);
         } else {
-
-            alert(
-                typeof result.detail === "string"
-                    ? result.detail
-                    : JSON.stringify(result.detail)
-            );
-
+            showAuthMessage("reset-message", authErrorText({ result: result }), "error");
         }
-
     } catch (error) {
-
-        alert("Could not reach the server.");
+        showAuthMessage("reset-message", "Could not reach the server. Is the backend running?", "error");
         console.error(error);
-
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Reset Password →";
     }
 });

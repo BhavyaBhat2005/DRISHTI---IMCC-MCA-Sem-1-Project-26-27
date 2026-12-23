@@ -54,20 +54,20 @@
                   <button type="button" class="btn" id="browse-files-btn">Browse files</button>
                 </div>
 
-                <div class="file-box" id="selected-file-box">
+                <div class="file-box hidden" id="selected-file-box">
                   <div class="row">
-                    <b id="selected-file-name">Privacy_Policy_v3.2.pdf</b>
-                    <span id="selected-file-meta">2.4 MB &middot; 100%</span>
+                    <b id="selected-file-name"></b>
+                    <span id="selected-file-meta"></span>
                   </div>
                   <div class="progress progress-navy"><div style="width:100%"></div></div>
-                  <div class="ok">&#10003; Upload complete &middot; 18 pages ready for analysis</div>
+                  <div class="ok">&#10003; File ready for compliance analysis</div>
                 </div>
               </div>
 
               <div class="field hidden" id="source-url-panel">
                 <label for="url">Or assess a public website</label>
-                <input type="url" id="url" name="source_url" value="https://northstar.example/privacy">
-                <p class="hint">Only publicly accessible pages are assessed. No login credentials required.</p>
+                <input type="url" id="url" name="source_url" placeholder="https://example.com/privacy-policy">
+                <p class="hint">Crawled using BeautifulSoup (with optional Selenium fallback for JS pages). Only public URLs are supported.</p>
               </div>
             </section>
 
@@ -77,27 +77,39 @@
               <div class="form-row">
                 <div class="field">
                   <label for="aname">Assessment name</label>
-                  <input type="text" id="aname" name="name" value="Privacy Policy v3.2" required>
+                  <input type="text" id="aname" name="name" placeholder="e.g. Website Privacy Policy v1.0" required>
                 </div>
                 <div class="field">
                   <label for="industry">Industry</label>
                   <select id="industry" name="industry">
-                    <option value="Technology & SaaS">Technology &amp; SaaS</option>
+                    <option value="E-commerce">E-commerce</option>
+                    <option value="FinTech">FinTech</option>
+                    <option value="EdTech">EdTech</option>
+                    <option value="SaaS">SaaS</option>
                     <option value="Healthcare">Healthcare</option>
                     <option value="Finance">Finance</option>
                     <option value="Education">Education</option>
+                    <option value="Other">Other</option>
                   </select>
                 </div>
               </div>
 
-              <span class="field-label">Regulatory frameworks</span>
+              <span class="field-label">Regulatory Frameworks <small class="muted">(scored for compliance)</small></span>
               <div class="field">
-                <label class="chip"><input type="checkbox" name="frameworks" value="DPDP" checked><span>DPDP</span></label>
-                <label class="chip"><input type="checkbox" name="frameworks" value="IT Rules" checked><span>IT Rules</span></label>
-                <label class="chip"><input type="checkbox" name="frameworks" value="CERT-In" checked><span>CERT-In</span></label>
-                <label class="chip"><input type="checkbox" name="frameworks" value="MeitY" checked><span>MeitY</span></label>
-                <label class="chip"><input type="checkbox" name="frameworks" value="Digital India" checked><span>Digital India</span></label>
-                <p class="hint">We assess policy evidence, not the implementation of operational controls.</p>
+                <label class="chip"><input type="checkbox" name="frameworks" value="DPDP" checked><span>DPDP Act &amp; Rules</span></label>
+                <label class="chip"><input type="checkbox" name="frameworks" value="IT_RULES" checked><span>IT Act &amp; IT Rules</span></label>
+                <label class="chip"><input type="checkbox" name="frameworks" value="CERT_IN" checked><span>CERT-In Directions</span></label>
+              </div>
+
+              <span class="field-label">Regulatory Authorities <small class="muted">(reference guidance only)</small></span>
+              <div class="field">
+                <label class="chip"><input type="checkbox" name="frameworks" value="MEITY" checked><span>MeitY</span></label>
+              </div>
+
+              <span class="field-label">Proposed Legislation <small class="muted">(informational watch-list, not scored)</small></span>
+              <div class="field">
+                <label class="chip"><input type="checkbox" name="frameworks" value="DIGITAL_INDIA" checked><span>Digital India</span></label>
+                <p class="hint">Compliance score is calculated against active Regulatory Frameworks loaded in Neon DB. Authorities and Proposed Legislation appear as separate reference notes in your report.</p>
               </div>
 
               <div class="button-row">

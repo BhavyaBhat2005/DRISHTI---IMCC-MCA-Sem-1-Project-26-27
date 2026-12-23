@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -27,52 +28,61 @@
           <a href="new-assessment.html" class="btn btn-primary">New assessment</a>
         </div>
 
-        <!-- Filter Dropdowns -->
+        <!-- Regulatory Source Filters -->
         <form class="filters-line" id="dashboard-filter-form">
           <div class="filters-inline">
-            <select name="scope">
-              <option value="all">All assessments</option>
-              <option value="mine">Assigned to me</option>
-            </select>
             <select name="framework" id="dashboard-framework-filter">
               <option value="all">All frameworks</option>
-              <option value="DPDP">DPDP</option>
-              <option value="IT Rules">IT Rules</option>
-              <option value="CERT-In">CERT-In</option>
-              <option value="MeitY">MeitY</option>
-              <option value="Digital India">Digital India</option>
-              <option value="GDPR">GDPR</option>
+
+              <optgroup label="Regulatory Frameworks (Scored)">
+                <option value="DPDP">DPDP Act &amp; Rules</option>
+                <option value="IT_RULES">IT Act &amp; IT Rules</option>
+                <option value="CERT_IN">CERT-In Directions</option>
+              </optgroup>
+
+              <optgroup label="Regulatory Authorities">
+                <option value="MEITY">MeitY (Reference)</option>
+              </optgroup>
+
+              <optgroup label="Proposed Legislation">
+                <option value="DIGITAL_INDIA">Digital India (Proposed)</option>
+              </optgroup>
             </select>
-            <select name="date_range">
-              <option value="30d">01 Nov &ndash; 02 Dec 2026</option>
+
+            <select name="date_range" id="dashboard-date-filter">
+              <option value="all">All time</option>
+              <option value="30d">Last 30 days</option>
               <option value="90d">Last 90 days</option>
               <option value="1y">This year</option>
             </select>
           </div>
-          <span id="dash-updated">Updated 4 minutes ago</span>
+          <span id="dash-updated">Waiting for data...</span>
         </form>
 
         <!-- Summary Cards -->
         <section class="grid-4">
           <div class="card stat">
             <div class="label">Total assessments</div>
-            <div class="number" id="dash-total">24</div>
-            <div class="sub" id="dash-total-sub">+6 this month</div>
+            <div class="number" id="dash-total">0</div>
+            <div class="sub" id="dash-total-sub">Upload a policy to start</div>
           </div>
+
           <div class="card stat">
             <div class="label">Average coverage</div>
-            <div class="number" id="dash-avg-coverage">78%</div>
-            <div class="sub" id="dash-avg-sub">&uarr; 8 points from last month</div>
+            <div class="number" id="dash-avg-coverage">0%</div>
+            <div class="sub" id="dash-avg-sub">No data yet</div>
           </div>
+
           <div class="card stat">
             <div class="label">Pending manual review</div>
-            <div class="number" id="dash-manual">07</div>
-            <div class="sub" id="dash-manual-sub">Across 3 assessments</div>
+            <div class="number" id="dash-manual">00</div>
+            <div class="sub" id="dash-manual-sub">Across 0 assessment(s)</div>
           </div>
+
           <div class="card stat">
             <div class="label">Addressed findings</div>
-            <div class="number" id="dash-addressed">142</div>
-            <div class="sub" id="dash-addressed-sub">Of 182 identified checks</div>
+            <div class="number" id="dash-addressed">0</div>
+            <div class="sub" id="dash-addressed-sub">Of 0 identified checks</div>
           </div>
         </section>
 
@@ -83,55 +93,39 @@
               <h2>Assessment coverage over time</h2>
               <span class="small muted">Recent assessments</span>
             </div>
+
             <p class="card-note">Percentage of applicable checks addressed</p>
 
             <svg id="dash-chart" viewBox="0 0 600 220" role="img" aria-label="Assessment coverage over time">
-              <g stroke="#e1e6ee">
-                <line x1="20" y1="20" x2="590" y2="20"/>
-                <line x1="20" y1="70" x2="590" y2="70"/>
-                <line x1="20" y1="120" x2="590" y2="120"/>
-                <line x1="20" y1="170" x2="590" y2="170"/>
-              </g>
-              <polyline fill="none" stroke="#2f5a8a" stroke-width="2.5" points="40,150 140,132 240,140 340,100 440,75 540,55"/>
-              <g fill="#2f5a8a">
-                <circle cx="40" cy="150" r="4"/>
-                <circle cx="140" cy="132" r="4"/>
-                <circle cx="240" cy="140" r="4"/>
-                <circle cx="340" cy="100" r="4"/>
-                <circle cx="440" cy="75" r="4"/>
-                <circle cx="540" cy="55" r="4"/>
-              </g>
-              <g fill="#5b6b82" font-size="12" text-anchor="middle">
-                <text x="40" y="205">Jul</text>
-                <text x="140" y="205">Aug</text>
-                <text x="240" y="205">Sep</text>
-                <text x="340" y="205">Oct</text>
-                <text x="440" y="205">Nov</text>
-                <text x="540" y="205">Dec</text>
-              </g>
+              <text x="300" y="115" fill="#5b6b82" font-size="14" text-anchor="middle">Upload a document or URL to plot coverage over time</text>
             </svg>
           </div>
 
           <div class="card">
             <h2 class="mb-md">Coverage by category</h2>
+
             <div id="dash-categories">
-              <div class="bar-row">
-                <div class="top"><span>Consent &amp; transparency</span><b>86%</b></div>
-                <div class="progress"><div style="width:86%"></div></div>
-              </div>
-              <div class="bar-row">
-                <div class="top"><span>Data subject rights</span><b>78%</b></div>
-                <div class="progress"><div style="width:78%"></div></div>
-              </div>
-              <div class="bar-row">
-                <div class="top"><span>Security safeguards</span><b>91%</b></div>
-                <div class="progress"><div style="width:91%"></div></div>
-              </div>
-              <div class="bar-row">
-                <div class="top"><span>Retention &amp; deletion</span><b>58%</b></div>
-                <div class="progress"><div style="width:58%"></div></div>
-              </div>
+              <p class="muted">No category coverage yet. Upload a PDF/TXT or crawl a URL first.</p>
             </div>
+          </div>
+        </section>
+
+        <!-- 3-Group Regulatory Scope Overview -->
+        <section class="grid-3 mt-lg">
+          <div class="card">
+            <div class="eyebrow">Regulatory Frameworks</div>
+            <h3>Enforceable Scoring</h3>
+            <p class="small muted">DPDP Act &amp; Rules &middot; IT Act &amp; IT Rules &middot; CERT-In Directions</p>
+          </div>
+          <div class="card">
+            <div class="eyebrow">Regulatory Authorities</div>
+            <h3>Reference Guidance</h3>
+            <p class="small muted">MeitY (GoI Email Policy, GuDApps)</p>
+          </div>
+          <div class="card">
+            <div class="eyebrow">Proposed Legislation</div>
+            <h3>Informational Watch-List</h3>
+            <p class="small muted">Digital India Programme</p>
           </div>
         </section>
 
@@ -141,32 +135,20 @@
             <h2>Recent assessments</h2>
             <a href="assessment-history.html" class="small">View all history &rarr;</a>
           </div>
+
           <table class="table">
             <thead>
-              <tr><th>Assessment</th><th>Last updated</th><th>Status</th><th>Coverage</th><th></th></tr>
+              <tr>
+                <th>Assessment</th>
+                <th>Last updated</th>
+                <th>Status</th>
+                <th>Coverage</th>
+                <th></th>
+              </tr>
             </thead>
+
             <tbody id="dash-recent-body">
-              <tr>
-                <td><strong>Privacy Policy v3.2</strong><small>Website policy &middot; GDPR, DPDP Act</small></td>
-                <td>02 Dec 2026</td>
-                <td><span class="badge badge-partial">Partially Addressed</span></td>
-                <td class="coverage">77%</td>
-                <td><a href="assessment-report.html?id=DR-2026-024">View &rarr;</a></td>
-              </tr>
-              <tr>
-                <td><strong>Vendor DPA &mdash; CloudSync</strong><small>Data processing agreement &middot; GDPR</small></td>
-                <td>01 Dec 2026</td>
-                <td><span class="badge badge-manual">Requires Manual Review</span></td>
-                <td class="coverage">68%</td>
-                <td><a href="assessment-report.html?id=DR-2026-023">View &rarr;</a></td>
-              </tr>
-              <tr>
-                <td><strong>Employee Privacy Notice</strong><small>HR policy &middot; DPDP Act</small></td>
-                <td>28 Nov 2026</td>
-                <td><span class="badge badge-addressed">Addressed</span></td>
-                <td class="coverage">94%</td>
-                <td><a href="assessment-report.html?id=DR-2026-022">View &rarr;</a></td>
-              </tr>
+              <tr><td colspan="5" class="muted">No assessments yet. Upload a privacy policy PDF or website URL to see results here.</td></tr>
             </tbody>
           </table>
         </section>

@@ -224,6 +224,8 @@
                     </div>
 
 
+                    <div class="form-message" id="signup-message"></div>
+
                     <button type="submit" class="submit-button">
                         Create workspace →
                     </button>
@@ -275,6 +277,8 @@
                     </div>
 
 
+                    <div class="form-message" id="login-message"></div>
+
                     <button type="submit" class="submit-button">
                         Log in →
                     </button>
@@ -303,6 +307,8 @@
 
                     <input type="email" id="reset-email" placeholder="Enter your registered email" required>
 
+
+                    <div class="form-message" id="otp-request-message"></div>
 
                     <button type="submit" class="submit-button">
                         Send OTP →
@@ -337,13 +343,30 @@
 
                     <label for="otp">Enter OTP</label>
 
-                    <input type="text" id="otp" placeholder="Enter 6-digit OTP" maxlength="6" required>
+                    <input type="text" id="otp" placeholder="Enter 6-digit OTP" maxlength="6"
+                           inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required>
+
+                    <div class="form-message" id="otp-message"></div>
 
                     <button type="submit" class="submit-button">
                         Verify OTP →
                     </button>
 
                 </form>
+
+                <p class="forgot-password">
+
+                    <a href="#" id="otp-back-to-login">
+                        ← Back to Login
+                    </a>
+
+                    &nbsp;&middot;&nbsp;
+
+                    <a href="#" id="otp-resend">
+                        Resend OTP
+                    </a>
+
+                </p>
 
             </div>
 
@@ -367,11 +390,23 @@
 
                     <input type="password" id="confirm-password" placeholder="Confirm new password" required>
 
+                    <small class="password-hint" id="reset-match-hint"></small>
+
+                    <div class="form-message" id="reset-message"></div>
+
                     <button type="submit" class="submit-button">
                         Reset Password →
                     </button>
 
                 </form>
+
+                <p class="forgot-password">
+
+                    <a href="#" id="reset-back-to-login">
+                        ← Back to Login
+                    </a>
+
+                </p>
 
             </div>
 
@@ -404,6 +439,7 @@
 
 
     <!-- JavaScript Files -->
+    <script src="js/api.js"></script>
     <script src="js/main.js"></script>
     <script src="js/signup.js"></script>
     <script src="js/login.js"></script>

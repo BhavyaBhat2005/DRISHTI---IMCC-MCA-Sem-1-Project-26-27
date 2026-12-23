@@ -1,62 +1,15 @@
-const ADMIN_API_URL = "http://127.0.0.1:8000";
+const ADMIN_TOKEN_KEY = "drishti_admin_token";
 
-const MOCK_EVENTS = [
-  { time: "15 Dec 2026, 01:10", actor: "System Admin", action: "Updated retention policy", target: "Northstar Technologies", severity: "info" },
-  { time: "14 Dec 2026, 18:42", actor: "Adv. Meera Iyer", action: "Completed legal memo", target: "LC-2026-008", severity: "info" },
-  { time: "14 Dec 2026, 14:15", actor: "Priya Nair", action: "High-gap assessment flagged", target: "DR-2026-021", severity: "warning" },
-  { time: "13 Dec 2026, 11:05", actor: "Security Monitor", action: "Repeated failed login attempt", target: "admin@drishti.example", severity: "critical" }
-];
+let CACHED_USERS = [];
+let CACHED_AUDIT_LOGS = [];
 
-const MOCK_WORKSPACES = [
-  { id: "ws-1", name: "Northstar Technologies", industry: "Technology & SaaS", contact: "Ananya Sharma", assessments: 24, status: "active" },
-  { id: "ws-2", name: "Veridian Health Systems", industry: "Healthcare", contact: "Dr. R. Kulkarni", assessments: 15, status: "active" },
-  { id: "ws-3", name: "FinBridge Ledger", industry: "FinTech", contact: "Siddharth Verma", assessments: 9, status: "pending" }
-];
-
-const MOCK_ADVISORS = [
-  { name: "Adv. Meera Iyer", spec: "Privacy & technology law", exp: "12 years", consultations: 34, status: "active" },
-  { name: "Adv. Arjun Rao", spec: "Data protection & governance", exp: "9 years", consultations: 21, status: "active" },
-  { name: "Adv. Kavya Menon", spec: "Regulatory & commercial law", exp: "11 years", consultations: 18, status: "pending" }
-];
-
-const MOCK_AUDIT_LOGS = [
-  { id: "AUD-904", time: "15 Dec 2026, 01:10 IST", actor: "System Admin", action: "POLICY_UPDATE", details: "Retention window set to 90 days" },
-  { id: "AUD-903", time: "14 Dec 2026, 18:42 IST", actor: "Adv. Meera Iyer", action: "MEMO_PUBLISHED", details: "Published LC-2026-008 for DR-2026-024" },
-  { id: "AUD-902", time: "14 Dec 2026, 14:15 IST", actor: "System", action: "COVERAGE_ALERT", details: "DR-2026-021 coverage below 50%" }
-];
-
-const MOCK_CMS_ENTRIES = [
-  {
-    id: "cms-1",
-    code: "DPDP-SEC-8-7",
-    framework: "DPDP",
-    version: "v2026.1",
-    status: "published",
-    title: "Data erasure when specified purpose is no longer served",
-    sectors: "SaaS, FinTech, E-Commerce, EdTech",
-    summary: "Verify retention criteria, deletion triggers, and legal retention exceptions."
-  },
-  {
-    id: "cms-2",
-    code: "CERT-IN-70B",
-    framework: "CERT-In",
-    version: "v2025.4",
-    status: "published",
-    title: "Cyber incident reporting & log retention alignment",
-    sectors: "SaaS, FinTech, E-Commerce",
-    summary: "Check incident escalation references and required log retention disclosures."
-  },
-  {
-    id: "cms-3",
-    code: "IT-RULES-SPDI-4",
-    framework: "IT Rules",
-    version: "v2026.1-draft",
-    status: "draft",
-    title: "Privacy policy clarity for sensitive personal data",
-    sectors: "EdTech, E-Commerce",
-    summary: "Draft check covering collection purpose, consent withdrawal, and grievance officer contact."
-  }
-];
+function esc(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 function getAdminSession() {
   const name =
@@ -68,8 +21,8 @@ function getAdminSession() {
     sessionStorage.getItem("drishti_admin_role") ||
     "ADMIN";
   const token =
-    localStorage.getItem("drishti_admin_token") ||
-    sessionStorage.getItem("drishti_admin_token") ||
+    localStorage.getItem(ADMIN_TOKEN_KEY) ||
+    sessionStorage.getItem(ADMIN_TOKEN_KEY) ||
     "";
   return { name, role, token };
 }
@@ -81,260 +34,249 @@ function showBanner(msg) {
   banner.classList.remove("hidden");
 }
 
-function appendAuditEntry(action, details) {
-  MOCK_AUDIT_LOGS.unshift({
-    id: "AUD-" + Math.floor(910 + Math.random() * 89),
-    time: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + " IST",
-    actor: getAdminSession().name,
-    action: action,
-    details: details
-  });
-  renderAuditLogs();
+function formatGroupTag(categoryType) {
+  if (categoryType === "regulatory_framework") return "Regulatory Framework";
+  if (categoryType === "regulatory_authority") return "Regulatory Authority";
+  if (categoryType === "proposed_legislation") return "Proposed Legislation";
+  return categoryType || "";
 }
 
-function renderEvents() {
+function handleUnauthorized(res) {
+  if (res && res._unauthorized) {
+    alert("Admin session expired or missing. Please sign in again.");
+    window.location.href = "admin-login.html";
+    return true;
+  }
+  return false;
+}
+
+async function loadOverview() {
+  const data = await getJson("/admin/overview", ADMIN_TOKEN_KEY);
+  if (!data || handleUnauthorized(data)) return;
+
+  document.getElementById("kpi-users").textContent = data.active_users;
+  document.getElementById("kpi-assessments").textContent = data.total_assessments;
+  document.getElementById("kpi-reg-docs").textContent = data.active_reg_docs;
+  document.getElementById("kpi-clauses-sub").textContent = data.active_clauses + " approved clauses";
+  document.getElementById("kpi-reviews").textContent = data.pending_reviews;
+  document.getElementById("kpi-source-sub").textContent = data.source_docs + " source PDFs stored";
+
   const tbody = document.getElementById("admin-events-tbody");
-  const search = (document.getElementById("event-search")?.value || "").toLowerCase().trim();
-  const severity = document.getElementById("event-severity")?.value || "all";
   if (!tbody) return;
-
-  const filtered = MOCK_EVENTS.filter(function (ev) {
-    const matchesSeverity = severity === "all" || ev.severity === severity;
-    const matchesText =
-      !search ||
-      ev.actor.toLowerCase().includes(search) ||
-      ev.action.toLowerCase().includes(search) ||
-      ev.target.toLowerCase().includes(search);
-    return matchesSeverity && matchesText;
-  });
-
-  tbody.innerHTML = filtered
-    .map(function (ev) {
-      return (
-        "<tr>" +
-          "<td>" + ev.time + "</td>" +
-          "<td><strong>" + ev.actor + "</strong></td>" +
-          "<td>" + ev.action + "</td>" +
-          "<td>" + ev.target + "</td>" +
-          '<td><span class="badge badge-' + ev.severity + '">' + ev.severity.toUpperCase() + "</span></td>" +
-        "</tr>"
-      );
-    })
-    .join("");
-}
-
-function renderWorkspaces() {
-  const tbody = document.getElementById("workspaces-tbody");
-  const search = (document.getElementById("workspace-search")?.value || "").toLowerCase().trim();
-  if (!tbody) return;
-
-  const filtered = MOCK_WORKSPACES.filter(function (ws) {
-    return (
-      !search ||
-      ws.name.toLowerCase().includes(search) ||
-      ws.contact.toLowerCase().includes(search) ||
-      ws.industry.toLowerCase().includes(search)
-    );
-  });
-
-  tbody.innerHTML = filtered
-    .map(function (ws) {
-      const nextLabel = ws.status === "active" ? "Suspend" : "Activate";
-      return (
-        "<tr>" +
-          "<td><strong>" + ws.name + "</strong></td>" +
-          "<td>" + ws.industry + "</td>" +
-          "<td>" + ws.contact + "</td>" +
-          "<td>" + ws.assessments + "</td>" +
-          '<td><span class="badge badge-' + ws.status + '">' + ws.status.toUpperCase() + "</span></td>" +
-          '<td><button type="button" class="btn btn-sm" data-toggle-ws="' + ws.id + '">' + nextLabel + "</button></td>" +
-        "</tr>"
-      );
-    })
-    .join("");
-
-  tbody.querySelectorAll("[data-toggle-ws]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const id = this.getAttribute("data-toggle-ws");
-      const target = MOCK_WORKSPACES.find(function (w) { return w.id === id; });
-      if (target) {
-        target.status = target.status === "active" ? "suspended" : "active";
-        renderWorkspaces();
-        appendAuditEntry("WORKSPACE_STATUS", "Set " + target.name + " to " + target.status);
-        showBanner("Updated status for " + target.name + " to " + target.status + ".");
-      }
-    });
-  });
-}
-
-
-function renderAdvisors() {
-  const tbody = document.getElementById("advisors-tbody");
-  if (!tbody) return;
-
-  tbody.innerHTML = MOCK_ADVISORS.map(function (adv, index) {
-    let actionButtons = "";
-
-    if (adv.status === "pending") {
-      actionButtons = `
-        <button class="btn btn-sm" data-approve="${index}">Approve</button>
-        <button class="btn btn-sm" data-reject="${index}">Reject</button>
-      `;
-    } else {
-      actionButtons = `<span class="small muted">No action required</span>`;
-    }
-
-    return `
-      <tr>
-        <td><strong>${adv.name}</strong></td>
-        <td>${adv.spec}</td>
-        <td>${adv.exp}</td>
-        <td>${adv.consultations}</td>
-        <td><span class="badge badge-${adv.status}">${adv.status.toUpperCase()}</span></td>
-        <td>${actionButtons}</td>
-      </tr>
-    `;
-  }).join("");
-
-  tbody.querySelectorAll("[data-approve]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const index = Number(this.dataset.approve);
-      MOCK_ADVISORS[index].status = "active";
-      renderAdvisors();
-      showBanner("Consultant approved successfully.");
-    });
-  });
-
-  tbody.querySelectorAll("[data-reject]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const index = Number(this.dataset.reject);
-      MOCK_ADVISORS[index].status = "rejected";
-      renderAdvisors();
-      showBanner("Consultant application rejected.");
-    });
-  });
-}
-
-
-function renderAuditLogs() {
-  const tbody = document.getElementById("audit-tbody");
-  if (!tbody) return;
-
-  tbody.innerHTML = MOCK_AUDIT_LOGS.map(function (log) {
+  const events = data.recent_events || [];
+  if (!events.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="small muted">No admin events recorded yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = events.map(function (ev) {
+    const dt = ev.created_at ? new Date(ev.created_at).toLocaleString("en-IN") : "";
     return (
       "<tr>" +
-        "<td><strong>" + log.id + "</strong></td>" +
-        "<td>" + log.time + "</td>" +
-        "<td>" + log.actor + "</td>" +
-        "<td>" + log.action + "</td>" +
-        "<td>" + log.details + "</td>" +
+        "<td>" + esc(dt) + "</td>" +
+        "<td><strong>" + esc(ev.actor_name || "System") + "</strong></td>" +
+        "<td>" + esc(ev.action) + "</td>" +
+        "<td>" + esc(ev.entity_type + " #" + (ev.entity_id || "")) + "</td>" +
+        "<td>" + esc(ev.reason || "") + "</td>" +
       "</tr>"
     );
   }).join("");
 }
 
-function resetCmsForm() {
-  const form = document.getElementById("cms-entry-form");
-  if (!form) return;
-  form.reset();
-  document.getElementById("cms-edit-id").value = "";
-  document.getElementById("cms-status").value = "published";
-  document.getElementById("cms-form-title").textContent = "Add Clause / Regulation Entry";
-  document.getElementById("cms-submit-btn").textContent = "Save CMS Entry";
-}
-
-function populateCmsForm(entry) {
-  document.getElementById("cms-edit-id").value = entry.id;
-  document.getElementById("cms-code").value = entry.code;
-  document.getElementById("cms-framework").value = entry.framework;
-  document.getElementById("cms-version").value = entry.version;
-  document.getElementById("cms-status").value = entry.status;
-  document.getElementById("cms-title").value = entry.title;
-  document.getElementById("cms-sectors").value = entry.sectors;
-  document.getElementById("cms-summary").value = entry.summary;
-  document.getElementById("cms-form-title").textContent = "Edit Clause: " + entry.code;
-  document.getElementById("cms-submit-btn").textContent = "Update CMS Entry";
-}
-
-function renderCmsEntries() {
-  const tbody = document.getElementById("cms-tbody");
-  const search = (document.getElementById("cms-search")?.value || "").toLowerCase().trim();
-  const fw = document.getElementById("cms-filter-fw")?.value || "all";
+function renderUsersTable() {
+  const tbody = document.getElementById("workspaces-tbody");
+  const search = (document.getElementById("workspace-search")?.value || "").toLowerCase().trim();
   if (!tbody) return;
 
-  const filtered = MOCK_CMS_ENTRIES.filter(function (item) {
-    const matchesFw = fw === "all" || item.framework === fw;
-    const matchesText =
+  const filtered = CACHED_USERS.filter(function (u) {
+    return (
       !search ||
-      item.code.toLowerCase().includes(search) ||
-      item.title.toLowerCase().includes(search) ||
-      item.version.toLowerCase().includes(search);
-    return matchesFw && matchesText;
+      (u.full_name || "").toLowerCase().includes(search) ||
+      (u.email || "").toLowerCase().includes(search) ||
+      (u.organisation || "").toLowerCase().includes(search)
+    );
   });
 
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="small muted">No CMS entries match the filter.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="small muted">No users found.</td></tr>';
     return;
   }
 
-  tbody.innerHTML = filtered
-    .map(function (item) {
-      return (
-        "<tr>" +
-          "<td><strong>" + item.code + '</strong><br><span class="small muted">' + item.title + "</span></td>" +
-          "<td>" + item.framework + "</td>" +
-          "<td>" + item.version + "</td>" +
-          '<td><span class="badge badge-' + item.status + '">' + item.status.toUpperCase() + "</span></td>" +
-          '<td><div class="action-btns">' +
-            '<button type="button" class="btn btn-sm" data-cms-edit="' + item.id + '">Edit</button>' +
-            '<button type="button" class="btn btn-sm" data-cms-delete="' + item.id + '">Delete</button>' +
-          "</div></td>" +
-        "</tr>"
-      );
-    })
-    .join("");
+  tbody.innerHTML = filtered.map(function (u) {
+    return (
+      "<tr>" +
+        "<td><strong>" + esc(u.full_name) + "</strong></td>" +
+        "<td>" + esc(u.email) + "</td>" +
+        "<td>" + esc(u.organisation || "—") + "</td>" +
+        "<td>" + esc(u.industry || "—") + "</td>" +
+        '<td><span class="badge">' + esc(u.role) + "</span></td>" +
+        "<td>" + u.assessment_count + "</td>" +
+      "</tr>"
+    );
+  }).join("");
+}
 
-  tbody.querySelectorAll("[data-cms-edit]").forEach(function (btn) {
+async function loadUsersAndFiles() {
+  const [usersRes, assRes] = await Promise.all([
+    getJson("/admin/users", ADMIN_TOKEN_KEY),
+    getJson("/admin/assessments", ADMIN_TOKEN_KEY)
+  ]);
+
+  if (usersRes && !handleUnauthorized(usersRes)) {
+    CACHED_USERS = usersRes.users || [];
+    renderUsersTable();
+  }
+
+  const tbody = document.getElementById("admin-assessments-tbody");
+  if (!tbody || !assRes || handleUnauthorized(assRes)) return;
+
+  const list = assRes.assessments || [];
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="small muted">No user assessments uploaded yet.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list.map(function (a) {
+    const srcLabel = a.source_type === "url" ? a.source_url : a.filename;
+    const dlSource = a.has_source_file
+      ? '<button type="button" class="btn btn-sm" data-dl-src="' + a.id + '" data-fname="' + esc(a.filename) + '">Source PDF</button>'
+      : (a.source_type === "url" ? '<span class="small muted">URL</span>' : '<span class="small muted">N/A</span>');
+    return (
+      "<tr>" +
+        "<td><strong>#" + a.id + "</strong></td>" +
+        "<td><strong>" + esc(a.user_name) + '</strong><br><span class="small muted">' + esc(a.user_email) + (a.organisation ? " · " + esc(a.organisation) : "") + "</span></td>" +
+        "<td><strong>" + esc(a.name) + '</strong><br><span class="small muted">' + esc(srcLabel) + "</span></td>" +
+        "<td>" + esc((a.frameworks || []).join(", ")) + "</td>" +
+        "<td><strong>" + a.coverage_percent + "%</strong><br><span class='small muted'>" + esc(a.overall_status) + "</span></td>" +
+        "<td>" + esc(a.email_status) + "</td>" +
+        '<td><div class="action-btns">' +
+          dlSource +
+          '<button type="button" class="btn btn-sm" data-dl-report="' + a.id + '">Report PDF</button>' +
+        "</div></td>" +
+      "</tr>"
+    );
+  }).join("");
+
+  tbody.querySelectorAll("[data-dl-src]").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      const id = this.getAttribute("data-cms-edit");
-      const found = MOCK_CMS_ENTRIES.find(function (x) { return x.id === id; });
-      if (found) {
-        populateCmsForm(found);
-        switchSection("cms");
-      }
+      const id = this.getAttribute("data-dl-src");
+      const fname = this.getAttribute("data-fname") || "source.pdf";
+      downloadWithAuth("/assessments/" + id + "/source-file", fname, ADMIN_TOKEN_KEY);
     });
   });
 
-  tbody.querySelectorAll("[data-cms-delete]").forEach(function (btn) {
+  tbody.querySelectorAll("[data-dl-report]").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      const id = this.getAttribute("data-cms-delete");
-      const idx = MOCK_CMS_ENTRIES.findIndex(function (x) { return x.id === id; });
-      if (idx !== -1) {
-        const removed = MOCK_CMS_ENTRIES.splice(idx, 1)[0];
-        if (document.getElementById("cms-edit-id").value === id) {
-          resetCmsForm();
-        }
-        renderCmsEntries();
-        appendAuditEntry("CMS_DELETE", "Removed " + removed.code + " (" + removed.framework + ")");
-        showBanner("Deleted CMS entry " + removed.code + ".");
+      const id = this.getAttribute("data-dl-report");
+      downloadWithAuth("/assessments/" + id + "/report.pdf", "DRISHTI_Report_" + id + ".pdf", ADMIN_TOKEN_KEY);
+    });
+  });
+}
+
+async function loadRegulatoryDocs() {
+  const fw = document.getElementById("cms-filter-fw")?.value || "all";
+  const data = await getJson("/admin/regulatory-documents?framework_key=" + encodeURIComponent(fw), ADMIN_TOKEN_KEY);
+  if (!data || handleUnauthorized(data)) return;
+
+  const normBody = document.getElementById("cms-normative-tbody");
+  const srcBody = document.getElementById("cms-source-tbody");
+
+  const normDocs = data.regulation_documents || [];
+  if (normBody) {
+    if (!normDocs.length) {
+      normBody.innerHTML = '<tr><td colspan="6" class="small muted">No active normative documents for this filter.</td></tr>';
+    } else {
+      normBody.innerHTML = normDocs.map(function (d) {
+        return (
+          "<tr>" +
+            "<td><strong>" + esc(d.name) + "</strong></td>" +
+            "<td>" + esc(d.framework_name || d.framework_key) + '<br><span class="small muted">' + esc(formatGroupTag(d.category_type)) + "</span></td>" +
+            "<td>" + esc(d.version_label) + "</td>" +
+            "<td>" + d.clause_count + "</td>" +
+            '<td><span class="badge">' + esc(d.status).toUpperCase() + "</span></td>" +
+            '<td><button type="button" class="btn btn-sm" data-del-doc="' + d.id + '" data-del-kind="regulation" data-del-name="' + esc(d.name) + '">Delete</button></td>' +
+          "</tr>"
+        );
+      }).join("");
+    }
+  }
+
+  const srcDocs = data.source_documents || [];
+  if (srcBody) {
+    if (!srcDocs.length) {
+      srcBody.innerHTML = '<tr><td colspan="5" class="small muted">No source/reference documents for this filter.</td></tr>';
+    } else {
+      srcBody.innerHTML = srcDocs.map(function (d) {
+        return (
+          "<tr>" +
+            "<td><strong>" + esc(d.name) + "</strong></td>" +
+            "<td>" + esc(d.framework_name || d.framework_key) + '<br><span class="small muted">' + esc(formatGroupTag(d.category_type)) + "</span></td>" +
+            "<td>" + esc(d.document_type) + "</td>" +
+            '<td class="small muted">' + esc(d.original_filename) + "</td>" +
+            '<td><button type="button" class="btn btn-sm" data-del-doc="' + d.id + '" data-del-kind="source" data-del-name="' + esc(d.name) + '">Delete</button></td>' +
+          "</tr>"
+        );
+      }).join("");
+    }
+  }
+
+  document.querySelectorAll("[data-del-doc]").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      const id = this.getAttribute("data-del-doc");
+      const kind = this.getAttribute("data-del-kind");
+      const name = this.getAttribute("data-del-name");
+      if (!confirm("Remove '" + name + "' from the active DRISHTI database? Future assessments will no longer include it.")) {
+        return;
+      }
+      const res = await deleteJson("/admin/regulatory-documents/" + id + "?kind=" + kind, ADMIN_TOKEN_KEY);
+      if (res && !handleUnauthorized(res)) {
+        showBanner(res.message);
+        loadRegulatoryDocs();
+        loadOverview();
+        loadAuditLogs();
       }
     });
   });
+}
+
+async function loadAuditLogs() {
+  const data = await getJson("/admin/audit-logs", ADMIN_TOKEN_KEY);
+  if (!data || handleUnauthorized(data)) return;
+
+  CACHED_AUDIT_LOGS = data.logs || [];
+  const tbody = document.getElementById("audit-tbody");
+  if (!tbody) return;
+
+  if (!CACHED_AUDIT_LOGS.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="small muted">No audit logs recorded yet.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = CACHED_AUDIT_LOGS.map(function (l) {
+    const dt = l.created_at ? new Date(l.created_at).toLocaleString("en-IN") : "";
+    return (
+      "<tr>" +
+        "<td><strong>#" + l.id + "</strong></td>" +
+        "<td>" + esc(dt) + "</td>" +
+        "<td>" + esc(l.actor_name || "System") + "</td>" +
+        "<td>" + esc(l.action) + "</td>" +
+        "<td>" + esc(l.entity_type + " #" + (l.entity_id || "")) + "</td>" +
+        "<td>" + esc(l.reason || "") + "</td>" +
+      "</tr>"
+    );
+  }).join("");
 }
 
 function switchSection(sectionName) {
   const titles = {
-    overview: ["Admin Dashboard", "Monitor platform activity, manage workspaces, and review audit records."],
-    cms: ["Regulatory CMS", "Create, update, and publish regulatory clauses and RAG guidance entries."],
-    workspaces: ["Workspaces & Users", "Inspect client organisations, assessment counts, and workspace access status."],
-    advisors: ["Legal Advisors", "Review independent privacy and regulatory advisors on the platform."],
-    "audit-logs": ["Audit Logs", "Chronological trail of administrative actions and system events."]
+    overview: ["Admin Dashboard", "Monitor live users, uploaded policy files, and update the regulatory PDF database."],
+    workspaces: ["Users & Uploaded Files", "View all registered accounts, user-uploaded PDFs/URLs, and generated compliance reports."],
+    cms: ["Regulatory Database", "Add new regulatory PDFs or delete existing documents — updates Neon DB and reports immediately."],
+    "audit-logs": ["Audit Logs", "Chronological trail of regulatory PDF ingestions, deletions, and admin actions."]
   };
 
   document.querySelectorAll(".nav-link").forEach(function (btn) {
     btn.classList.toggle("active", btn.getAttribute("data-section") === sectionName);
   });
-
   document.querySelectorAll(".panel-section").forEach(function (sec) {
     sec.classList.toggle("hidden", sec.id !== "section-" + sectionName);
   });
@@ -349,8 +291,10 @@ function switchSection(sectionName) {
 
 function exportAuditCsv() {
   const rows = [
-    ["Event ID", "Timestamp", "Actor", "Action", "Details"],
-    ...MOCK_AUDIT_LOGS.map(function (l) { return [l.id, l.time, l.actor, l.action, l.details]; })
+    ["ID", "Timestamp", "Actor", "Action", "Entity Type", "Entity ID", "Reason"],
+    ...CACHED_AUDIT_LOGS.map(function (l) {
+      return [l.id, l.created_at || "", l.actor_name || "System", l.action, l.entity_type, l.entity_id || "", l.reason || ""];
+    })
   ];
   const csv = rows.map(function (r) {
     return r.map(function (cell) { return '"' + String(cell).replace(/"/g, '""') + '"'; }).join(",");
@@ -368,6 +312,10 @@ function exportAuditCsv() {
 
 // Init
 const session = getAdminSession();
+if (!session.token) {
+  window.location.href = "admin-login.html";
+}
+
 const nameEl = document.getElementById("admin-display-name");
 const badgeEl = document.getElementById("admin-role-badge");
 if (nameEl) nameEl.textContent = session.name;
@@ -379,55 +327,56 @@ document.querySelectorAll(".nav-link").forEach(function (btn) {
   });
 });
 
-document.getElementById("event-search")?.addEventListener("input", renderEvents);
-document.getElementById("event-severity")?.addEventListener("change", renderEvents);
-document.getElementById("workspace-search")?.addEventListener("input", renderWorkspaces);
+document.getElementById("workspace-search")?.addEventListener("input", renderUsersTable);
+document.getElementById("cms-filter-fw")?.addEventListener("change", loadRegulatoryDocs);
 
-const cmsForm = document.getElementById("cms-entry-form");
-if (cmsForm) {
-  cmsForm.addEventListener("submit", function (event) {
+const uploadForm = document.getElementById("admin-pdf-upload-form");
+if (uploadForm) {
+  uploadForm.addEventListener("submit", async function (event) {
     event.preventDefault();
-    const editId = document.getElementById("cms-edit-id").value.trim();
-    const payload = {
-      id: editId || "cms-" + Date.now(),
-      code: document.getElementById("cms-code").value.trim(),
-      framework: document.getElementById("cms-framework").value,
-      version: document.getElementById("cms-version").value.trim(),
-      status: document.getElementById("cms-status").value,
-      title: document.getElementById("cms-title").value.trim(),
-      sectors: document.getElementById("cms-sectors").value.trim() || "SaaS",
-      summary: document.getElementById("cms-summary").value.trim()
-    };
-
-    if (editId) {
-      const idx = MOCK_CMS_ENTRIES.findIndex(function (x) { return x.id === editId; });
-      if (idx !== -1) {
-        MOCK_CMS_ENTRIES[idx] = payload;
-      }
-      appendAuditEntry("CMS_UPDATE", "Updated " + payload.code + " (" + payload.version + ", " + payload.status + ")");
-      showBanner("Updated CMS entry " + payload.code + ".");
-    } else {
-      MOCK_CMS_ENTRIES.unshift(payload);
-      appendAuditEntry("CMS_CREATE", "Created " + payload.code + " (" + payload.framework + " " + payload.version + ")");
-      showBanner("Created CMS entry " + payload.code + ".");
+    const fileInput = document.getElementById("reg-pdf-file");
+    if (!fileInput || !fileInput.files[0]) {
+      alert("Please choose a PDF file.");
+      return;
     }
 
-    renderCmsEntries();
-    resetCmsForm();
+    const fd = new FormData();
+    fd.append("file", fileInput.files[0]);
+    fd.append("framework_key", document.getElementById("reg-framework-key").value);
+    fd.append("document_name", document.getElementById("reg-doc-name").value.trim());
+    fd.append("version_label", document.getElementById("reg-version-label").value.trim());
+    fd.append("document_type", document.getElementById("reg-doc-type").value);
+    fd.append("load_as_regulation", document.getElementById("reg-load-normative").checked ? "true" : "false");
+    fd.append("activate", document.getElementById("reg-activate-now").checked ? "true" : "false");
+
+    const btn = document.getElementById("reg-upload-btn");
+    const oldText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Ingesting into Neon...";
+    try {
+      const res = await sendFormData("/admin/regulatory-documents/upload", fd, ADMIN_TOKEN_KEY);
+      if (res && !handleUnauthorized(res)) {
+        showBanner(res.message + " (Chunks: " + res.result.chunks_added + ", Requirements: " + res.result.requirements_added + ")");
+        uploadForm.reset();
+        document.getElementById("reg-load-normative").checked = true;
+        document.getElementById("reg-activate-now").checked = true;
+        loadRegulatoryDocs();
+        loadOverview();
+        loadAuditLogs();
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = oldText;
+    }
   });
 }
 
-document.getElementById("cms-reset-btn")?.addEventListener("click", resetCmsForm);
-document.getElementById("cms-search")?.addEventListener("input", renderCmsEntries);
-document.getElementById("cms-filter-fw")?.addEventListener("change", renderCmsEntries);
-
 document.getElementById("refresh-admin-btn")?.addEventListener("click", function () {
-  renderEvents();
-  renderCmsEntries();
-  renderWorkspaces();
-  renderAdvisors();
-  renderAuditLogs();
-  showBanner("Admin data refreshed.");
+  loadOverview();
+  loadUsersAndFiles();
+  loadRegulatoryDocs();
+  loadAuditLogs();
+  showBanner("Live data refreshed from Neon PostgreSQL.");
 });
 
 document.getElementById("export-audit-btn")?.addEventListener("click", exportAuditCsv);
@@ -440,8 +389,7 @@ document.getElementById("admin-logout-btn")?.addEventListener("click", function 
   window.location.href = "admin-login.html";
 });
 
-renderEvents();
-renderCmsEntries();
-renderWorkspaces();
-renderAdvisors();
-renderAuditLogs();
+loadOverview();
+loadUsersAndFiles();
+loadRegulatoryDocs();
+loadAuditLogs();

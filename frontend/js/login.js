@@ -1,60 +1,83 @@
+const LOGIN_API = (typeof API_URL !== "undefined") ? API_URL : "http://127.0.0.1:8000";
+
 document.getElementById("login").addEventListener("submit", async function (event) {
 
     event.preventDefault();
 
-    const email = document.getElementById("login-email").value;
+    const email = document.getElementById("login-email").value.trim();
     const password = document.getElementById("login-password").value;
+    const remember = document.getElementById("remember").checked;
+    const messageEl = document.getElementById("login-message");
 
-    const response = await fetch("http://127.0.0.1:8000/auth/login", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            email: email,
-            password: password
-        })
-    });
+    messageEl.className = "form-message";
+    messageEl.textContent = "";
 
-    const result = await response.json();
+    const submitBtn = this.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Logging in...";
 
-    if (response.ok) {
+    try {
+        const response = await fetch(LOGIN_API + "/auth/login", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                email: email,
+                password: password
+            })
+        });
 
-        // Store JWT token
-        sessionStorage.setItem("access_token", result.access_token);
+        const result = await response.json().catch(function () { return {}; });
 
-        // Store user details
-        sessionStorage.setItem("user_id", result.user_id);
-        sessionStorage.setItem("full_name", result.full_name);
-        sessionStorage.setItem("email", result.email);
-        sessionStorage.setItem("role", result.role);
-        await getProfile();
-        window.location.href = "home.html";
-    } else {
-        alert(result.detail);
+        if (response.ok) {
+            storeUserSession(result, remember);
+            await refreshProfile();
+            window.location.href = "home.html";
+        } else {
+            const detail = result.detail;
+            messageEl.textContent = typeof detail === "string" ? detail : "Login failed. Please try again.";
+            messageEl.className = "form-message show error";
+        }
+    } catch (err) {
+        messageEl.textContent = "Could not reach the server. Is the backend running?";
+        messageEl.className = "form-message show error";
+        console.error(err);
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Log in →";
     }
 
 });
 
 
-// Function to access protected profile API
-async function getProfile() {
+// Refresh profile fields from the protected API and persist them
+// in whichever storage holds the session.
+async function refreshProfile() {
 
-    // Get JWT token from sessionStorage
-    const token = sessionStorage.getItem("access_token");
+    const token = getAuthToken();
+    if (!token) return;
 
-    const response = await fetch("http://127.0.0.1:8000/auth/profile", {
-        method: "GET",
-        headers: {
-            "Authorization": "Bearer " + token
-        }
-    });
+    try {
+        const response = await fetch(LOGIN_API + "/auth/profile", {
+            method: "GET",
+            headers: {
+                "Authorization": "Bearer " + token
+            }
+        });
 
-    const result = await response.json();
+        if (!response.ok) return;
 
-    if (response.ok) {
-        console.log("Profile:", result);
-    } else {
-        alert(result.detail);
+        const result = await response.json();
+        const storage = getUserStorage();
+
+        if (result.full_name) storage.setItem("full_name", result.full_name);
+        if (result.email) storage.setItem("email", result.email);
+        storage.setItem("organisation", result.organisation || "");
+        storage.setItem("industry", result.industry || "");
+        if (result.phone !== undefined) storage.setItem("phone", result.phone || "");
+        if (result.role) storage.setItem("role", result.role);
+    } catch (err) {
+        console.error(err);
     }
 }

@@ -39,20 +39,24 @@
                 <div class="form-row">
                   <div class="field">
                     <label for="fn">First name</label>
-                    <input type="text" id="fn" name="first_name" value="Ananya" required>
+                    <input type="text" id="fn" name="first_name" placeholder="First name" required>
                   </div>
                   <div class="field">
                     <label for="ln">Last name</label>
-                    <input type="text" id="ln" name="last_name" value="Sharma" required>
+                    <input type="text" id="ln" name="last_name" placeholder="Last name">
                   </div>
                 </div>
                 <div class="field">
                   <label for="em">Work email</label>
-                  <input type="email" id="em" name="email" value="ananya.sharma@northstar.example" required>
+                  <input type="email" id="em" name="email" placeholder="Work email" readonly>
+                </div>
+                <div class="field">
+                  <label for="phone">Phone</label>
+                  <input type="tel" id="phone" name="phone" placeholder="+91 ...">
                 </div>
                 <div class="field">
                   <label for="role">Role</label>
-                  <input type="text" id="role" name="role" value="Privacy &amp; Compliance Lead">
+                  <input type="text" id="role" name="role" placeholder="Workspace role" readonly>
                 </div>
               </section>
 
@@ -60,29 +64,22 @@
                 <h2 class="mb-md">Organisation</h2>
                 <div class="field">
                   <label for="org">Organisation name</label>
-                  <input type="text" id="org" name="organisation_name" value="Northstar Technologies Pvt. Ltd.">
+                  <input type="text" id="org" name="organisation_name" placeholder="Organisation name">
                 </div>
                 <div class="form-row">
                   <div class="field">
                     <label for="ind">Industry</label>
                     <select id="ind" name="industry">
-                      <option value="Technology & SaaS">Technology &amp; SaaS</option>
+                      <option value="E-commerce">E-commerce</option>
+                      <option value="FinTech">FinTech</option>
+                      <option value="EdTech">EdTech</option>
+                      <option value="SaaS">SaaS</option>
                       <option value="Healthcare">Healthcare</option>
                       <option value="Finance">Finance</option>
+                      <option value="Education">Education</option>
+                      <option value="Other">Other</option>
                     </select>
                   </div>
-                  <div class="field">
-                    <label for="cty">Country</label>
-                    <select id="cty" name="country">
-                      <option value="India">India</option>
-                      <option value="United Kingdom">United Kingdom</option>
-                      <option value="Germany">Germany</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="web">Website</label>
-                  <input type="url" id="web" name="website" value="https://northstar.example">
                 </div>
                 <div class="settings-note">
                   <strong>Document retention</strong>
@@ -103,10 +100,8 @@
             <section class="card side-card">
               <h2 class="mb-sm">Security</h2>
               <p class="mb-0">Password</p>
-              <p class="text-navy mb-sm">Last changed 18 Nov 2026</p>
-              <button type="button" class="btn">Change password</button>
-              <div class="notice notice-success mt-md mb-sm">&#10003; Two-factor authentication enabled</div>
-              <p class="small muted mb-0">Authenticator app &middot; Last sign-in today, 09:14 IST</p>
+              <p class="text-navy mb-sm">Reset via the forgot-password option on the sign-in page.</p>
+              <a href="index.html" class="btn">Go to sign-in page</a>
             </section>
 
             <section class="card">

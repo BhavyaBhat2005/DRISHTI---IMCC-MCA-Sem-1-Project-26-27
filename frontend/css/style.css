@@ -254,6 +254,51 @@ form select:focus {
     margin-bottom: 18px;
 }
 
+.password-hint.ok {
+    color: #1f6f4a;
+}
+
+.password-hint.bad {
+    color: #a63a3a;
+}
+
+/* Inline form feedback messages */
+.form-message {
+    display: none;
+    font-size: 12px;
+    line-height: 1.5;
+    padding: 10px 12px;
+    border-radius: 5px;
+    margin-bottom: 16px;
+}
+
+.form-message.show {
+    display: block;
+}
+
+.form-message.error {
+    background-color: #fdeeee;
+    border: 1px solid #f0c8c8;
+    color: #8a2f2f;
+}
+
+.form-message.success {
+    background-color: #eaf6ef;
+    border: 1px solid #bfe3cf;
+    color: #1f6f4a;
+}
+
+/* Password validation checklist */
+#password-feedback p {
+    font-size: 11px;
+    color: #a63a3a;
+    margin: 2px 0;
+}
+
+#password-feedback p.valid {
+    color: #1f6f4a;
+}
+
 
 /* Terms and Remember Me */
 form .terms {
