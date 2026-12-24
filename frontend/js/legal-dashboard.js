@@ -1,94 +1,52 @@
-const LEGAL_API_URL = "http://127.0.0.1:8000";
+const LEGAL_TOKEN_KEY = "drishti_legal_token";
 const ALL_FRAMEWORKS = ["DPDP", "IT Rules", "CERT-In", "MeitY", "Digital India"];
 
-const MOCK_CONSULTATIONS = [
-  {
-    id: "LC-2026-011",
-    client: "Ananya Sharma",
-    workspace: "Northstar Technologies",
-    frameworks: "DPDP, IT Rules",
-    reportId: "DR-2026-024",
-    status: "open",
-    question: "How should we update our consent notice and deletion request workflow before rolling out analytics SDK v4?",
-    reportSummary: "74% overall coverage. Consent withdrawal mechanism marked Partially Addressed; erasure SLA requires manual legal verification.",
-    citations: "DPDP Act Sec. 6(1), Sec. 8(7)",
-    memo: ""
-  },
-  {
-    id: "LC-2026-012",
-    client: "Siddharth Verma",
-    workspace: "FinBridge Ledger",
-    frameworks: "CERT-In, MeitY",
-    reportId: "DR-2026-022",
-    status: "in_review",
-    question: "Do our incident escalation timelines and log retention clauses satisfy CERT-In directions for SaaS/FinTech?",
-    reportSummary: "61% overall coverage. Incident reporting reference marked Not Identified; audit log retention window Partial.",
-    citations: "CERT-In Directions (70B)",
-    memo: "Initial review started: verify 6-hour incident reporting reference and 180-day log retention alignment."
-  },
-  {
-    id: "LC-2026-008",
-    client: "Dr. R. Kulkarni",
-    workspace: "Veridian Health Systems",
-    frameworks: "DPDP, Digital India",
-    reportId: "DR-2026-019",
-    status: "completed",
-    question: "Can we share anonymised diagnostic metrics with research partners without fresh consent?",
-    reportSummary: "82% overall coverage. Cross-border transfer and de-identification clauses Addressed with minor note.",
-    citations: "DPDP Act Sec. 3(c), Sec. 17",
-    memo: "Ensure datasets meet strict de-identification standards so personal data identifiers cannot be re-associated, and document governance controls."
-  }
-];
+let CACHED_CONSULTATIONS = [];
+let CURRENT_PROFILE = {
+  full_name: "Legal Advisor",
+  bar_id: "",
+  specialization: "Data Privacy & Technology Law",
+  consultation_fee: 2500,
+  chambers: "DRISHTI Counsel Panel",
+  availability: "available",
+  frameworks: [...ALL_FRAMEWORKS],
+  bio: "Advises organisations on Indian data privacy and cybersecurity compliance."
+};
+
+function esc(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 function getLegalSession() {
   const name =
     localStorage.getItem("drishti_legal_name") ||
     sessionStorage.getItem("drishti_legal_name") ||
-    "Adv. Meera Iyer";
+    "Legal Advisor";
   const token =
-    localStorage.getItem("drishti_legal_token") ||
-    sessionStorage.getItem("drishti_legal_token") ||
+    localStorage.getItem(LEGAL_TOKEN_KEY) ||
+    sessionStorage.getItem(LEGAL_TOKEN_KEY) ||
     "";
   return { name, token };
 }
 
-function getAdvisorProfile() {
-  const saved = localStorage.getItem("drishti_legal_profile") || sessionStorage.getItem("drishti_legal_profile");
-  if (saved) {
-    try {
-      return JSON.parse(saved);
-    } catch (e) {
-      // fall through to default
-    }
+function handleUnauthorized(res) {
+  if (res && res._unauthorized) {
+    alert("Legal portal session expired or missing. Please sign in again.");
+    window.location.href = "legal-login.html";
+    return true;
   }
-  return {
-    full_name: getLegalSession().name,
-    bar_id: "MAH/1248/2016",
-    specialisation: "Data Privacy & Technology Law",
-    chambers: "Iyer & Associates Privacy Chambers",
-    availability: "available",
-    frameworks: [...ALL_FRAMEWORKS],
-    bio: "Advises technology and regulated enterprises on data governance, privacy notices, incident response readiness, and product compliance."
-  };
+  return false;
 }
 
-function saveAdvisorProfile(profile) {
-  const raw = JSON.stringify(profile);
-  localStorage.setItem("drishti_legal_profile", raw);
-  localStorage.setItem("drishti_legal_name", profile.full_name);
-}
-
-function syncCounselLabels() {
-  const profile = getAdvisorProfile();
-  const sidebarName = document.getElementById("sidebar-counsel-name");
-  const topbarName = document.getElementById("topbar-counsel-name");
-  const kpiFw = document.getElementById("kpi-frameworks");
-  if (sidebarName) sidebarName.textContent = profile.full_name;
-  if (topbarName) topbarName.textContent = profile.full_name;
-  if (kpiFw) {
-    const count = Array.isArray(profile.frameworks) ? profile.frameworks.length : ALL_FRAMEWORKS.length;
-    kpiFw.textContent = String(count);
-  }
+function showLegalBanner(msg) {
+  const banner = document.getElementById("legal-banner");
+  if (!banner) return;
+  banner.textContent = msg;
+  banner.classList.remove("hidden");
 }
 
 function getSelectedFrameworks(groupId) {
@@ -123,63 +81,72 @@ function initScopePillGroups() {
   });
 }
 
+function syncCounselLabels() {
+  const sidebarName = document.getElementById("sidebar-counsel-name");
+  const topbarName = document.getElementById("topbar-counsel-name");
+  const kpiFw = document.getElementById("kpi-frameworks");
+  if (sidebarName) sidebarName.textContent = CURRENT_PROFILE.full_name;
+  if (topbarName) topbarName.textContent = CURRENT_PROFILE.full_name;
+  if (kpiFw) kpiFw.textContent = String((CURRENT_PROFILE.frameworks || ALL_FRAMEWORKS).length);
+}
+
 function renderAdvisorProfile() {
-  const profile = getAdvisorProfile();
-  const fwList = Array.isArray(profile.frameworks) ? profile.frameworks : ALL_FRAMEWORKS;
+  const p = CURRENT_PROFILE;
   const summaryCard = document.getElementById("profile-summary-card");
   if (summaryCard) {
     summaryCard.innerHTML =
-      "<strong>" + profile.full_name + "</strong>" +
-      "<p><strong>Bar / Counsel ID:</strong> " + profile.bar_id + "</p>" +
-      "<p><strong>Field of Specialisation:</strong> " + (profile.specialisation || "Data Privacy & Technology Law") + "</p>" +
-      "<p><strong>Chambers / Practice:</strong> " + profile.chambers + "</p>" +
-      "<p><strong>Availability:</strong> " + profile.availability + "</p>" +
-      "<p><strong>Regulatory Frameworks:</strong> " + (fwList.length ? fwList.join(", ") : "None selected") + "</p>" +
-      "<p><strong>Bio:</strong> " + profile.bio + "</p>";
+      "<strong>" + esc(p.full_name) + "</strong>" +
+      "<p><strong>Bar / Counsel ID:</strong> " + esc(p.bar_id || "Not set") + "</p>" +
+      "<p><strong>Specialisation:</strong> " + esc(p.specialization) + "</p>" +
+      "<p><strong>Consultation Fee:</strong> INR " + esc(p.consultation_fee ?? 2500) + "</p>" +
+      "<p><strong>Availability:</strong> " + esc(p.availability || "available") + "</p>";
   }
 
   const nameInput = document.getElementById("prof-name");
   const barInput = document.getElementById("prof-bar-id");
   const specSelect = document.getElementById("prof-specialisation");
+  const feeInput = document.getElementById("prof-fee");
   const chambersInput = document.getElementById("prof-chambers");
   const availInput = document.getElementById("prof-availability");
   const bioInput = document.getElementById("prof-bio");
 
-  if (nameInput) nameInput.value = profile.full_name;
-  if (barInput) barInput.value = profile.bar_id;
-  if (specSelect) specSelect.value = profile.specialisation || "Data Privacy & Technology Law";
-  if (chambersInput) chambersInput.value = profile.chambers;
-  if (availInput) availInput.value = profile.availability;
-  if (bioInput) bioInput.value = profile.bio;
-  setSelectedFrameworks("prof-fw-group", fwList);
+  if (nameInput) nameInput.value = p.full_name || "";
+  if (barInput) barInput.value = p.bar_id || "";
+  if (specSelect && p.specialization) specSelect.value = p.specialization;
+  if (feeInput) feeInput.value = p.consultation_fee ?? 2500;
+  if (chambersInput) chambersInput.value = p.chambers || "DRISHTI Counsel Panel";
+  if (availInput) availInput.value = p.availability || "available";
+  if (bioInput) bioInput.value = p.bio || "";
 }
 
-function showLegalBanner(msg) {
-  const banner = document.getElementById("legal-banner");
-  if (!banner) return;
-  banner.textContent = msg;
-  banner.classList.remove("hidden");
+async function loadAdvisorProfile() {
+  const data = await getJson("/legal/profile", LEGAL_TOKEN_KEY);
+  if (!data || handleUnauthorized(data)) return;
+
+  CURRENT_PROFILE = Object.assign({}, CURRENT_PROFILE, data);
+  syncCounselLabels();
+  renderAdvisorProfile();
 }
 
 function updateLegalKpis() {
-  const openCount = MOCK_CONSULTATIONS.filter(function (c) { return c.status === "open"; }).length;
-  const reviewCount = MOCK_CONSULTATIONS.filter(function (c) { return c.status === "in_review"; }).length;
-  const completedCount = MOCK_CONSULTATIONS.filter(function (c) { return c.status === "completed"; }).length;
+  const reqCount = CACHED_CONSULTATIONS.filter(function (c) { return c.status === "requested"; }).length;
+  const schedCount = CACHED_CONSULTATIONS.filter(function (c) { return c.status === "scheduled"; }).length;
+  const compCount = CACHED_CONSULTATIONS.filter(function (c) { return c.status === "completed"; }).length;
 
   const elOpen = document.getElementById("kpi-open");
   const elReview = document.getElementById("kpi-review");
   const elCompleted = document.getElementById("kpi-completed");
-  if (elOpen) elOpen.textContent = String(openCount);
-  if (elReview) elReview.textContent = String(reviewCount);
-  if (elCompleted) elCompleted.textContent = String(completedCount);
+  if (elOpen) elOpen.textContent = String(reqCount);
+  if (elReview) elReview.textContent = String(schedCount);
+  if (elCompleted) elCompleted.textContent = String(compCount);
 }
 
 function switchLegalTab(tabName) {
   const meta = {
-    queue: ["Consultation Queue", "Review incoming compliance questions, inspect linked reports, and prepare legal memos."],
+    queue: ["Consultation Queue", "Review incoming compliance questions, confirm meeting slots, and prepare legal memos."],
     "memo-editor": ["Legal Memo & Review", "Inspect the client question and assessment report, then publish legal guidance."],
     completed: ["Completed Memos", "Browse published legal memos and consultation resolutions."],
-    profile: ["Advisor Profile", "Manage counsel credentials, field of specialisation, availability, and bio."]
+    profile: ["Advisor Profile", "Manage counsel credentials, specialisation, and consultation fee."]
   };
 
   document.querySelectorAll(".nav-btn").forEach(function (btn) {
@@ -198,29 +165,101 @@ function switchLegalTab(tabName) {
   if (subtitle && meta[tabName]) subtitle.textContent = meta[tabName][1];
 }
 
-function openConsultationInEditor(requestId) {
-  const item = MOCK_CONSULTATIONS.find(function (c) { return c.id === requestId; });
+function formatMeetingLabel(c) {
+  const datePart = c.scheduled_at
+    ? new Date(c.scheduled_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+    : "Date TBD";
+  const slotPart = c.time_slot ? (" · " + c.time_slot) : "";
+  return datePart + slotPart;
+}
+
+async function openConsultationInEditor(requestId) {
+  const item = CACHED_CONSULTATIONS.find(function (c) { return Number(c.id) === Number(requestId); });
   if (!item) return;
 
   const box = document.getElementById("selected-request-box");
   const summary = document.getElementById("selected-report-summary");
+  const dlBtn = document.getElementById("legal-download-report-btn");
+  const findingsList = document.getElementById("selected-findings-list");
+
   if (box) {
     box.innerHTML =
-      "<strong>" + item.id + " &middot; " + item.workspace + "</strong>" +
-      "<p><strong>Contact:</strong> " + item.client + " | <strong>Frameworks:</strong> " + item.frameworks + "</p>" +
-      "<p><strong>Question:</strong> " + item.question + "</p>";
+      "<strong>#" + item.id + " · " + esc(item.workspace) + "</strong>" +
+      "<p><strong>Client:</strong> " + esc(item.client_name) + " (" + esc(item.client_email) + ")</p>" +
+      "<p><strong>Requested Meeting:</strong> " + esc(formatMeetingLabel(item)) + " (" + esc(item.timezone) + ")</p>" +
+      "<p><strong>Question:</strong> " + esc(item.query) + "</p>";
   }
   if (summary) {
-    summary.textContent = "Report " + item.reportId + ": " + item.reportSummary;
+    const cov = item.coverage_percent !== null && item.coverage_percent !== undefined
+      ? (item.coverage_percent + "% coverage · " + item.overall_status)
+      : "No linked report";
+    summary.textContent = item.assessment_name + " (" + item.frameworks + ") — " + cov;
   }
 
   document.getElementById("memo-request-id").value = item.id;
-  document.getElementById("memo-status").value = item.status;
-  document.getElementById("memo-citations").value = item.citations || "";
-  document.getElementById("memo-body").value = item.memo || "";
+  document.getElementById("memo-status").value = item.status || "requested";
+  document.getElementById("memo-date").value = item.scheduled_at ? String(item.scheduled_at).slice(0, 10) : "";
+  document.getElementById("memo-slot").value = item.time_slot || "";
+  document.getElementById("memo-citations").value = "";
+  document.getElementById("memo-body").value = item.advisor_response || "";
   setSelectedFrameworks("memo-fw-group", item.frameworks);
 
+  if (dlBtn) {
+    if (item.assessment_id) {
+      dlBtn.classList.remove("hidden");
+      dlBtn.onclick = function () {
+        downloadWithAuth(
+          "/assessments/" + item.assessment_id + "/report.pdf",
+          "DRISHTI_Assessment_" + item.assessment_id + ".pdf",
+          LEGAL_TOKEN_KEY
+        );
+      };
+    } else {
+      dlBtn.classList.add("hidden");
+      dlBtn.onclick = null;
+    }
+  }
+
+  if (findingsList) {
+    findingsList.innerHTML = item.assessment_id
+      ? '<p class="small muted">Loading full assessment report...</p>'
+      : '<p class="small muted">No linked assessment report for this consultation.</p>';
+  }
+
   switchLegalTab("memo-editor");
+
+  if (item.assessment_id && findingsList) {
+    const reportData = await getJson("/legal/assessments/" + item.assessment_id, LEGAL_TOKEN_KEY);
+    if (!reportData || handleUnauthorized(reportData)) return;
+
+    const a = reportData.assessment;
+    const findings = reportData.findings || [];
+    if (summary && a) {
+      summary.textContent =
+        a.name + " (" + (a.frameworks || []).join(", ") + ") — " +
+        a.coverage_percent + "% coverage | Addressed: " + a.addressed_count +
+        ", Partial: " + a.partial_count +
+        ", Not Identified: " + a.not_identified_count +
+        ", Manual Review: " + a.manual_review_count;
+    }
+
+    if (!findings.length) {
+      findingsList.innerHTML = '<p class="small muted">No findings recorded for this assessment.</p>';
+    } else {
+      findingsList.innerHTML = findings.map(function (f) {
+        const loc = (f.page_no ? "Page " + f.page_no : "Full doc") + (f.section_no ? " · " + f.section_no : "");
+        return (
+          '<div class="memo-item">' +
+            "<strong>" + esc(f.title || f.category) + "</strong> " +
+            '<span class="badge">' + esc(f.status) + "</span>" +
+            '<p class="small muted mt-xs">' + esc(loc) + (f.framework_hint ? " · " + esc(f.framework_hint) : "") + "</p>" +
+            (f.evidence_text ? '<p class="small mt-xs"><strong>Evidence:</strong> "' + esc(f.evidence_text) + '"</p>' : "") +
+            (f.gap_description ? '<p class="small muted mt-xs"><strong>Gap:</strong> ' + esc(f.gap_description) + "</p>" : "") +
+          "</div>"
+        );
+      }).join("");
+    }
+  }
 }
 
 function renderQueue() {
@@ -229,33 +268,32 @@ function renderQueue() {
   const status = document.getElementById("queue-status")?.value || "all";
   if (!tbody) return;
 
-  const filtered = MOCK_CONSULTATIONS.filter(function (c) {
+  const filtered = CACHED_CONSULTATIONS.filter(function (c) {
     const matchesStatus = status === "all" || c.status === status;
     const matchesText =
       !search ||
-      c.id.toLowerCase().includes(search) ||
-      c.client.toLowerCase().includes(search) ||
-      c.workspace.toLowerCase().includes(search) ||
-      c.question.toLowerCase().includes(search);
+      String(c.id).includes(search) ||
+      (c.client_name || "").toLowerCase().includes(search) ||
+      (c.workspace || "").toLowerCase().includes(search) ||
+      (c.query || "").toLowerCase().includes(search);
     return matchesStatus && matchesText;
   });
 
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="small muted">No matching consultations.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="small muted">No matching consultations in Neon PostgreSQL.</td></tr>';
     return;
   }
 
   tbody.innerHTML = filtered
     .map(function (c) {
-      const label = c.status === "in_review" ? "In Review" : c.status.charAt(0).toUpperCase() + c.status.slice(1);
       return (
         "<tr>" +
-          "<td><strong>" + c.id + "</strong></td>" +
-          "<td><strong>" + c.workspace + '</strong><br><span class="small muted">' + c.client + "</span></td>" +
-          "<td>" + c.frameworks + "</td>" +
-          "<td>" + c.reportId + "</td>" +
-          '<td><span class="badge badge-' + c.status + '">' + label + "</span></td>" +
-          '<td><button type="button" class="btn btn-sm" data-open-lc="' + c.id + '">Review &amp; Memo</button></td>' +
+          "<td><strong>#" + c.id + "</strong></td>" +
+          "<td><strong>" + esc(c.workspace) + '</strong><br><span class="small muted">' + esc(c.client_name) + "</span></td>" +
+          "<td>" + esc(formatMeetingLabel(c)) + '<br><span class="small muted">' + esc(c.timezone) + "</span></td>" +
+          "<td>" + esc(c.assessment_name) + '<br><span class="small muted">' + esc(c.frameworks) + "</span></td>" +
+          '<td><span class="badge badge-' + esc(c.status) + '">' + esc(c.status).toUpperCase() + "</span></td>" +
+          '<td><button type="button" class="btn btn-sm" data-open-lc="' + c.id + '">Review &amp; Schedule</button></td>' +
         "</tr>"
       );
     })
@@ -272,9 +310,9 @@ function renderCompletedMemos() {
   const container = document.getElementById("completed-list");
   if (!container) return;
 
-  const done = MOCK_CONSULTATIONS.filter(function (c) { return c.status === "completed"; });
+  const done = CACHED_CONSULTATIONS.filter(function (c) { return c.status === "completed"; });
   if (!done.length) {
-    container.innerHTML = '<p class="small muted">No completed memos yet.</p>';
+    container.innerHTML = '<p class="small muted">No completed memos published yet.</p>';
     return;
   }
 
@@ -282,19 +320,34 @@ function renderCompletedMemos() {
     .map(function (c) {
       return (
         '<div class="memo-item">' +
-          "<strong>" + c.id + " &mdash; " + c.workspace + " (" + c.reportId + ")</strong>" +
-          '<p class="small muted mt-xs">Frameworks: ' + c.frameworks + " | Citations: " + (c.citations || "None listed") + "</p>" +
-          '<p class="mt-xs">' + (c.memo || "") + "</p>" +
+          "<strong>#" + c.id + " &mdash; " + esc(c.workspace) + " (" + esc(c.assessment_name) + ")</strong>" +
+          '<p class="small muted mt-xs">Client: ' + esc(c.client_name) + " | Frameworks: " + esc(c.frameworks) + "</p>" +
+          '<p class="mt-xs">' + esc(c.advisor_response || "No memo text.") + "</p>" +
         "</div>"
       );
     })
     .join("");
 }
 
-// Init Dashboard
+async function loadConsultations() {
+  const data = await getJson("/legal/consultations", LEGAL_TOKEN_KEY);
+  if (!data || handleUnauthorized(data)) return;
+
+  CACHED_CONSULTATIONS = data.consultations || [];
+  updateLegalKpis();
+  renderQueue();
+  renderCompletedMemos();
+}
+
+const session = getLegalSession();
+if (!session.token) {
+  window.location.href = "legal-login.html";
+}
+
 initScopePillGroups();
 syncCounselLabels();
-renderAdvisorProfile();
+loadAdvisorProfile();
+loadConsultations();
 
 document.querySelectorAll(".nav-btn").forEach(function (btn) {
   btn.addEventListener("click", function () {
@@ -310,51 +363,51 @@ document.getElementById("queue-search")?.addEventListener("input", renderQueue);
 document.getElementById("queue-status")?.addEventListener("change", renderQueue);
 
 document.getElementById("legal-refresh-btn")?.addEventListener("click", function () {
-  renderQueue();
-  renderCompletedMemos();
-  renderAdvisorProfile();
-  syncCounselLabels();
-  updateLegalKpis();
-  showLegalBanner("Consultation queue refreshed.");
+  loadAdvisorProfile();
+  loadConsultations();
+  showLegalBanner("Consultation queue refreshed from Neon PostgreSQL.");
 });
 
-document.getElementById("legal-memo-form")?.addEventListener("submit", function (event) {
+document.getElementById("legal-memo-form")?.addEventListener("submit", async function (event) {
   event.preventDefault();
   const id = document.getElementById("memo-request-id").value;
-  const target = MOCK_CONSULTATIONS.find(function (c) { return c.id === id; });
-  if (!target) return;
+  if (!id) return;
 
-  const pickedFw = getSelectedFrameworks("memo-fw-group");
-  target.status = document.getElementById("memo-status").value;
-  target.citations = document.getElementById("memo-citations").value.trim();
-  target.memo = document.getElementById("memo-body").value.trim();
-  if (pickedFw.length) {
-    target.frameworks = pickedFw.join(", ");
-  }
+  const citations = document.getElementById("memo-citations").value.trim();
+  const body = document.getElementById("memo-body").value.trim();
+  const fullMemo = citations ? (body + "\n\nCitations: " + citations) : body;
 
-  renderQueue();
-  renderCompletedMemos();
-  updateLegalKpis();
-  showLegalBanner("Saved legal memo for " + target.id + " (" + target.status + ").");
-  switchLegalTab("queue");
-});
-
-document.getElementById("advisor-profile-form")?.addEventListener("submit", function (event) {
-  event.preventDefault();
-  const updatedProfile = {
-    full_name: document.getElementById("prof-name").value.trim(),
-    bar_id: document.getElementById("prof-bar-id").value.trim(),
-    specialisation: document.getElementById("prof-specialisation").value,
-    chambers: document.getElementById("prof-chambers").value.trim(),
-    availability: document.getElementById("prof-availability").value,
-    frameworks: getSelectedFrameworks("prof-fw-group"),
-    bio: document.getElementById("prof-bio").value.trim()
+  const payload = {
+    status: document.getElementById("memo-status").value,
+    advisor_response: fullMemo,
+    scheduled_at: document.getElementById("memo-date").value || null,
+    time_slot: document.getElementById("memo-slot").value.trim() || null
   };
 
-  saveAdvisorProfile(updatedProfile);
-  syncCounselLabels();
-  renderAdvisorProfile();
-  showLegalBanner("Updated advisor profile for " + updatedProfile.full_name + ".");
+  const res = await sendJson("/legal/consultations/" + id, "PATCH", payload, LEGAL_TOKEN_KEY);
+  if (res && !handleUnauthorized(res)) {
+    showLegalBanner(res.message);
+    await loadConsultations();
+    switchLegalTab("queue");
+  }
+});
+
+document.getElementById("advisor-profile-form")?.addEventListener("submit", async function (event) {
+  event.preventDefault();
+  const feeVal = parseFloat(document.getElementById("prof-fee").value);
+  const payload = {
+    full_name: document.getElementById("prof-name").value.trim(),
+    bar_id: document.getElementById("prof-bar-id").value.trim(),
+    specialization: document.getElementById("prof-specialisation").value,
+    consultation_fee: isNaN(feeVal) ? 2500 : feeVal
+  };
+
+  const res = await sendJson("/legal/profile", "PUT", payload, LEGAL_TOKEN_KEY);
+  if (res && !handleUnauthorized(res)) {
+    localStorage.setItem("drishti_legal_name", payload.full_name);
+    showLegalBanner(res.message);
+    await loadAdvisorProfile();
+  }
 });
 
 document.getElementById("legal-logout-btn")?.addEventListener("click", function () {
@@ -364,7 +417,3 @@ document.getElementById("legal-logout-btn")?.addEventListener("click", function 
   });
   window.location.href = "legal-login.html";
 });
-
-updateLegalKpis();
-renderQueue();
-renderCompletedMemos();

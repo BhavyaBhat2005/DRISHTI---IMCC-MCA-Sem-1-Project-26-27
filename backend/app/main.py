@@ -49,8 +49,10 @@ from app.schemas import (
     AdminRegDocUpdate,
     AdminUserStatusUpdate,
     ConsultationCreateRequest,
+    ConsultationResponseUpdate,
     FindingReviewUpdate,
     ForgotPasswordRequest,
+    LegalAdvisorProfileUpdate,
     LegalLoginRequest,
     LoginRequest,
     ProfileUpdateRequest,
@@ -1413,6 +1415,17 @@ def download_assessment_pdf(
         with connection.cursor(row_factory=dict_row) as cursor:
             if role == "admin":
                 cursor.execute("SELECT * FROM assessments WHERE id = %s", (assessment_id,))
+            elif role == "legal_advisor":
+                cursor.execute(
+                    """
+                    SELECT a.*
+                    FROM assessments a
+                    JOIN consultations c ON c.assessment_id = a.id
+                    WHERE a.id = %s AND (c.advisor_id = %s OR c.advisor_id IS NULL)
+                    LIMIT 1
+                    """,
+                    (assessment_id, user_id),
+                )
             else:
                 cursor.execute(
                     "SELECT * FROM assessments WHERE id = %s AND user_id = %s",
@@ -2586,4 +2599,238 @@ def admin_ai_insights(payload: dict = Depends(require_role("admin"))):
     return {
         "gap_hotspots": hotspots,
         "pending_clauses": int(pending_row["pending_clauses"]),
+    }
+
+
+@app.get("/legal/consultations")
+def list_advisor_consultations(payload: dict = Depends(require_role("legal_advisor", "admin"))):
+    advisor_id = int(payload.get("sub"))
+    role = payload.get("role")
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            where_clause = "" if role == "admin" else "WHERE c.advisor_id = %s OR c.advisor_id IS NULL"
+            params = () if role == "admin" else (advisor_id,)
+
+            cursor.execute(
+                f"""
+                SELECT c.id, c.user_id, c.advisor_id, c.assessment_id, c.query,
+                       c.scheduled_at, c.timezone, c.time_slot, c.fee_amount,
+                       c.status, c.advisor_response, c.created_at,
+                       u.full_name AS client_name, u.email AS client_email,
+                       u.organisation AS workspace,
+                       a.name AS assessment_name, a.coverage_percent,
+                       a.frameworks, a.overall_status
+                FROM consultations c
+                JOIN users u ON u.user_id = c.user_id
+                LEFT JOIN assessments a ON a.id = c.assessment_id
+                {where_clause}
+                ORDER BY c.created_at DESC
+                """,
+                params,
+            )
+            rows = cursor.fetchall()
+
+    return {
+        "consultations": [
+            {
+                "id": r["id"],
+                "user_id": r["user_id"],
+                "advisor_id": r["advisor_id"],
+                "client_name": r["client_name"],
+                "client_email": r["client_email"],
+                "workspace": r["workspace"] or "Client Workspace",
+                "assessment_id": r["assessment_id"],
+                "assessment_name": r["assessment_name"] or "General Compliance Query",
+                "coverage_percent": r["coverage_percent"],
+                "overall_status": r["overall_status"] or "",
+                "frameworks": ", ".join(r["frameworks"] or []) or "DRISHTI",
+                "query": r["query"] or "",
+                "scheduled_at": r["scheduled_at"].isoformat() if r["scheduled_at"] else None,
+                "timezone": r["timezone"] or "Asia/Kolkata",
+                "time_slot": r["time_slot"] or "",
+                "fee_amount": float(r["fee_amount"]) if r["fee_amount"] is not None else None,
+                "status": r["status"],
+                "advisor_response": r["advisor_response"] or "",
+                "created_at": r["created_at"].isoformat() if r["created_at"] else None,
+            }
+            for r in rows
+        ]
+    }
+
+
+@app.patch("/legal/consultations/{consultation_id}")
+def update_advisor_consultation(
+    consultation_id: int,
+    data: ConsultationResponseUpdate,
+    payload: dict = Depends(require_role("legal_advisor", "admin")),
+):
+    allowed = {"requested", "scheduled", "completed", "cancelled"}
+    if data.status not in allowed:
+        raise HTTPException(status_code=400, detail="Invalid consultation status")
+
+    scheduled_dt = None
+    if data.scheduled_at:
+        try:
+            scheduled_dt = datetime.fromisoformat(data.scheduled_at).replace(tzinfo=timezone.utc)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid scheduled_at date")
+
+    advisor_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                UPDATE consultations
+                SET status = %s,
+                    advisor_response = %s,
+                    advisor_id = COALESCE(advisor_id, %s),
+                    scheduled_at = COALESCE(%s, scheduled_at),
+                    time_slot = COALESCE(%s, time_slot)
+                WHERE id = %s
+                RETURNING id, status, advisor_response, scheduled_at, time_slot
+                """,
+                (
+                    data.status,
+                    (data.advisor_response or "").strip(),
+                    advisor_id,
+                    scheduled_dt,
+                    data.time_slot,
+                    consultation_id,
+                ),
+            )
+            updated = cursor.fetchone()
+
+    if not updated:
+        raise HTTPException(status_code=404, detail="Consultation not found")
+
+    return {"message": f"Consultation #{consultation_id} updated ({updated['status']}).", "consultation": updated}
+
+
+@app.get("/legal/profile")
+def get_legal_advisor_profile(payload: dict = Depends(require_role("legal_advisor", "admin"))):
+    user_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT u.user_id, u.full_name, u.email,
+                       p.bar_id, p.specialization, p.consultation_fee, p.is_verified
+                FROM users u
+                LEFT JOIN legal_advisor_profiles p ON p.user_id = u.user_id
+                WHERE u.user_id = %s
+                """,
+                (user_id,),
+            )
+            row = cursor.fetchone()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Advisor profile not found")
+
+    return {
+        "user_id": row["user_id"],
+        "full_name": row["full_name"],
+        "email": row["email"],
+        "bar_id": row["bar_id"] or "",
+        "specialization": row["specialization"] or "Data Privacy & Technology Law",
+        "consultation_fee": float(row["consultation_fee"]) if row["consultation_fee"] is not None else 2500.0,
+        "is_verified": bool(row["is_verified"]),
+    }
+
+
+@app.put("/legal/profile")
+def update_legal_advisor_profile(
+    data: LegalAdvisorProfileUpdate,
+    payload: dict = Depends(require_role("legal_advisor", "admin")),
+):
+    user_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                "UPDATE users SET full_name = %s, updated_at = NOW() WHERE user_id = %s",
+                (data.full_name.strip(), user_id),
+            )
+            cursor.execute(
+                """
+                INSERT INTO legal_advisor_profiles (user_id, bar_id, specialization, consultation_fee, is_verified)
+                VALUES (%s, %s, %s, %s, TRUE)
+                ON CONFLICT (user_id) DO UPDATE SET
+                    bar_id = EXCLUDED.bar_id,
+                    specialization = EXCLUDED.specialization,
+                    consultation_fee = EXCLUDED.consultation_fee
+                RETURNING bar_id, specialization, consultation_fee
+                """,
+                (
+                    user_id,
+                    data.bar_id.strip(),
+                    (data.specialization or "").strip(),
+                    data.consultation_fee,
+                ),
+            )
+            prof = cursor.fetchone()
+
+    return {
+        "message": "Advisor profile saved to Neon PostgreSQL.",
+        "full_name": data.full_name.strip(),
+        "bar_id": prof["bar_id"],
+        "specialization": prof["specialization"],
+        "consultation_fee": float(prof["consultation_fee"]) if prof["consultation_fee"] is not None else None,
+    }
+
+
+@app.get("/legal/assessments/{assessment_id}")
+def get_consultation_assessment_report(
+    assessment_id: int,
+    payload: dict = Depends(require_role("legal_advisor", "admin")),
+):
+    advisor_id = int(payload.get("sub"))
+    role = payload.get("role")
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            if role == "admin":
+                cursor.execute(
+                    """
+                    SELECT id, name, filename, file_type, industry, frameworks,
+                           page_count, overall_status, coverage_percent, total_checks,
+                           addressed_count, partial_count, not_identified_count,
+                           manual_review_count, created_at
+                    FROM assessments
+                    WHERE id = %s
+                    """,
+                    (assessment_id,),
+                )
+            else:
+                cursor.execute(
+                    """
+                    SELECT a.id, a.name, a.filename, a.file_type, a.industry, a.frameworks,
+                           a.page_count, a.overall_status, a.coverage_percent, a.total_checks,
+                           a.addressed_count, a.partial_count, a.not_identified_count,
+                           a.manual_review_count, a.created_at
+                    FROM assessments a
+                    JOIN consultations c ON c.assessment_id = a.id
+                    WHERE a.id = %s AND (c.advisor_id = %s OR c.advisor_id IS NULL)
+                    LIMIT 1
+                    """,
+                    (assessment_id, advisor_id),
+                )
+            assessment = cursor.fetchone()
+            if not assessment:
+                raise HTTPException(status_code=404, detail="Linked assessment report not found")
+
+            cursor.execute(
+                """
+                SELECT id, category, title, page_no, section_no, framework_hint,
+                       status, manual_review, evidence_text, gap_description, recommendation
+                FROM findings
+                WHERE assessment_id = %s
+                ORDER BY manual_review DESC, id ASC
+                """,
+                (assessment_id,),
+            )
+            findings = cursor.fetchall()
+
+    return {
+        "assessment": assessment,
+        "findings": findings,
     }

@@ -1,5 +1,6 @@
 import os
 import re
+import requests
 
 DOMAIN_KEYWORDS = {
     "drishti", "privacy", "policy", "policies", "compliance", "compliant",
@@ -102,6 +103,29 @@ def rank_relevant_items(question, findings, clauses, limit=4):
     return matched_findings, matched_clauses
 
 
+def _ask_ollama(prompt):
+    base_url = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+    model = os.getenv("OLLAMA_MODEL", "llama3.2")
+    try:
+        res = requests.post(
+            f"{base_url}/api/generate",
+            json={
+                "model": model,
+                "prompt": prompt,
+                "stream": False,
+                "options": {"temperature": 0.2},
+            },
+            timeout=60,
+        )
+        if res.ok:
+            text = (res.json().get("response") or "").strip()
+            if text:
+                return text, model
+    except Exception:
+        pass
+    return None, None
+
+
 def build_restricted_answer(question, assessment, matched_findings, matched_clauses):
     if not is_in_drishti_scope(question, matched_findings, matched_clauses):
         return {
@@ -113,47 +137,40 @@ def build_restricted_answer(question, assessment, matched_findings, matched_clau
             "references": [],
         }
 
-    api_key = os.getenv("GEMINI_API_KEY")
-    if api_key:
-        try:
-            from google import genai
+    findings_ctx = "\n".join(
+        f"- {f.get('title')} [{f.get('status')}] (Page {f.get('page_no') or '-'}, Section {f.get('section_no') or '-'}): "
+        f"Evidence: {f.get('evidence_text') or 'None'} | Gap: {f.get('gap_description') or 'None'} | Fix: {f.get('recommendation') or 'None'}"
+        for f in matched_findings
+    )
+    clauses_ctx = "\n".join(
+        f"- {c.get('framework_name') or ''} {c.get('clause_no') or ''}: {(c.get('clause') or '')[:280]}"
+        for c in matched_clauses
+    )
+    assess_name = assessment.get("name") if assessment else "Workspace"
+    strict_prompt = (
+        "You are DRISHTI AI, strictly limited to the user's DRISHTI privacy policy assessment and Indian regulatory compliance "
+        "(DPDP Act, IT Rules, CERT-In, MeitY, Digital India). "
+        "NEVER answer questions outside this website/domain. If asked anything unrelated, refuse politely.\n\n"
+        f"Assessment: {assess_name}\n"
+        f"User Question: {question}\n\n"
+        f"Module-1 Regulation Check Findings:\n{findings_ctx or 'No findings yet.'}\n\n"
+        f"Applicable Regulatory Clauses:\n{clauses_ctx or 'None matched.'}\n\n"
+        "Provide a concise, evidence-linked, non-binding answer referencing only the findings and clauses above."
+    )
 
-            client = genai.Client(api_key=api_key)
-            findings_ctx = "\n".join(
-                f"- {f.get('title')} [{f.get('status')}] (Page {f.get('page_no') or '-'}, Section {f.get('section_no') or '-'}): "
-                f"Evidence: {f.get('evidence_text') or 'None'} | Gap: {f.get('gap_description') or 'None'} | Fix: {f.get('recommendation') or 'None'}"
-                for f in matched_findings
-            )
-            clauses_ctx = "\n".join(
-                f"- {c.get('framework_name') or ''} {c.get('clause_no') or ''}: {(c.get('clause') or '')[:280]}"
+    ollama_text, ollama_model = _ask_ollama(strict_prompt)
+    if ollama_text:
+        return {
+            "in_scope": True,
+            "mode": f"ollama:{ollama_model}",
+            "headline": f"Evidence-linked guidance for {assess_name} ({ollama_model})",
+            "answer": ollama_text,
+            "steps": [f.get("recommendation") for f in matched_findings if f.get("recommendation")][:3],
+            "references": [
+                f"{c.get('framework_name') or ''} · {c.get('clause_no') or 'Clause'}"
                 for c in matched_clauses
-            )
-            assess_name = assessment.get("name") if assessment else "Workspace"
-            prompt = (
-                "You are DRISHTI AI, strictly limited to the user's DRISHTI privacy policy assessment and Indian regulatory compliance "
-                "(DPDP Act, IT Rules, CERT-In, MeitY, Digital India). "
-                "NEVER answer questions outside this website/domain. If asked anything unrelated, refuse politely.\n\n"
-                f"Assessment: {assess_name}\n"
-                f"User Question: {question}\n\n"
-                f"Module-1 Regulation Check Findings:\n{findings_ctx or 'No findings yet.'}\n\n"
-                f"Applicable Regulatory Clauses:\n{clauses_ctx or 'None matched.'}\n\n"
-                "Provide a concise, evidence-linked, non-binding answer referencing only the findings and clauses above."
-            )
-            res = client.models.generate_content(model="gemini-2.0-flash", contents=prompt)
-            if res and res.text:
-                return {
-                    "in_scope": True,
-                    "mode": "gemini_restricted",
-                    "headline": f"Evidence-linked guidance for {assess_name}",
-                    "answer": res.text.strip(),
-                    "steps": [f.get("recommendation") for f in matched_findings if f.get("recommendation")][:3],
-                    "references": [
-                        f"{c.get('framework_name') or ''} · {c.get('clause_no') or 'Clause'}"
-                        for c in matched_clauses
-                    ],
-                }
-        except Exception:
-            pass
+            ],
+        }
 
     if not matched_findings and not matched_clauses:
         return {

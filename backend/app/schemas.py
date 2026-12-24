@@ -196,4 +196,18 @@ class AIQuestionRequest(BaseModel):
     assessment_id: Optional[int] = None
 
 
+class ConsultationResponseUpdate(BaseModel):
+    status: str
+    advisor_response: Optional[str] = ""
+    scheduled_at: Optional[str] = None
+    time_slot: Optional[str] = None
+
+
+class LegalAdvisorProfileUpdate(BaseModel):
+    full_name: str = Field(min_length=1, max_length=150)
+    bar_id: str = Field(min_length=1, max_length=100)
+    specialization: Optional[str] = Field(default="", max_length=150)
+    consultation_fee: Optional[float] = None
+
+
 # class admin_login(BaseModel):

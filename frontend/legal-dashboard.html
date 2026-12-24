@@ -62,18 +62,18 @@
         <!-- KPIs -->
         <div class="kpi-grid">
           <div class="card kpi">
-            <div class="kpi-label">Open Requests</div>
-            <div class="kpi-value" id="kpi-open">2</div>
+            <div class="kpi-label">New Requests</div>
+            <div class="kpi-value" id="kpi-open">0</div>
             <div class="kpi-sub">Awaiting response</div>
           </div>
           <div class="card kpi">
-            <div class="kpi-label">In Review</div>
-            <div class="kpi-value" id="kpi-review">1</div>
-            <div class="kpi-sub">Drafting legal guidance</div>
+            <div class="kpi-label">Scheduled Meetings</div>
+            <div class="kpi-value" id="kpi-review">0</div>
+            <div class="kpi-sub">Confirmed appointments</div>
           </div>
           <div class="card kpi">
             <div class="kpi-label">Memos Published</div>
-            <div class="kpi-value" id="kpi-completed">1</div>
+            <div class="kpi-value" id="kpi-completed">0</div>
             <div class="kpi-sub">Shared with workspace</div>
           </div>
           <div class="card kpi">
@@ -87,14 +87,15 @@
         <section id="tab-queue" class="legal-tab mt-lg">
           <div class="card">
             <div class="card-top">
-              <h2>Assigned Consultation Requests</h2>
+              <h2>Assigned Consultation Requests &amp; Meetings</h2>
               <div class="filter-group">
                 <input type="text" id="queue-search" placeholder="Search client, ID, or topic...">
                 <select id="queue-status">
                   <option value="all">All statuses</option>
-                  <option value="open">Open</option>
-                  <option value="in_review">In Review</option>
+                  <option value="requested">Requested</option>
+                  <option value="scheduled">Scheduled</option>
                   <option value="completed">Completed</option>
+                  <option value="cancelled">Cancelled</option>
                 </select>
               </div>
             </div>
@@ -105,13 +106,15 @@
                   <tr>
                     <th>Request ID</th>
                     <th>Client &amp; Workspace</th>
-                    <th>Frameworks</th>
+                    <th>Meeting / Slot</th>
                     <th>Linked Report</th>
                     <th>Status</th>
                     <th>Action</th>
                   </tr>
                 </thead>
-                <tbody id="queue-tbody"></tbody>
+                <tbody id="queue-tbody">
+                  <tr><td colspan="6" class="small muted">Loading consultations from Neon...</td></tr>
+                </tbody>
               </table>
             </div>
           </div>
@@ -128,6 +131,10 @@
 
               <h3 class="mt-md">AI Assessment Summary</h3>
               <p id="selected-report-summary" class="small muted mt-xs"></p>
+              <div class="btn-row mt-xs">
+                <button type="button" id="legal-download-report-btn" class="btn btn-sm hidden">Download Assessment PDF &darr;</button>
+              </div>
+              <div id="selected-findings-list" class="mt-md"></div>
             </section>
 
             <section class="card">
@@ -139,14 +146,26 @@
                   <div class="field">
                     <label for="memo-status">Consultation status</label>
                     <select id="memo-status" name="status">
-                      <option value="open">Open</option>
-                      <option value="in_review">In Review</option>
-                      <option value="completed">Completed</option>
+                      <option value="requested">Requested</option>
+                      <option value="scheduled">Scheduled (Confirm Meeting)</option>
+                      <option value="completed">Completed (Publish Memo)</option>
+                      <option value="cancelled">Cancelled</option>
                     </select>
                   </div>
                   <div class="field">
+                    <label for="memo-date">Meeting Date</label>
+                    <input type="date" id="memo-date" name="scheduled_at">
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="memo-slot">Meeting Time Slot</label>
+                    <input type="text" id="memo-slot" name="time_slot" placeholder="e.g. 2:00 PM">
+                  </div>
+                  <div class="field">
                     <label for="memo-citations">Statutory / Regulatory Citations</label>
-                    <input type="text" id="memo-citations" name="citations" placeholder="e.g. DPDP Act Sec. 6 &amp; 8, CERT-In Direction 70B">
+                    <input type="text" id="memo-citations" name="citations" placeholder="e.g. DPDP Act Sec. 6 &amp; 8">
                   </div>
                 </div>
 
@@ -229,9 +248,15 @@
                   </div>
                 </div>
 
-                <div class="field">
-                  <label for="prof-chambers">Chambers / Practice</label>
-                  <input type="text" id="prof-chambers" name="chambers" required>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="prof-chambers">Consultation Fee (INR)</label>
+                    <input type="number" id="prof-fee" name="consultation_fee" min="0" step="100" value="2500">
+                  </div>
+                  <div class="field">
+                    <label for="prof-chambers">Chambers / Practice</label>
+                    <input type="text" id="prof-chambers" name="chambers">
+                  </div>
                 </div>
 
                 <div class="field">
@@ -263,6 +288,7 @@
 
   </div>
 
+  <script src="js/api.js"></script>
   <script src="js/legal-dashboard.js"></script>
 </body>
 </html>
