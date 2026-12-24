@@ -20,14 +20,10 @@ USER_AGENT = (
 
 REQUEST_HEADERS = {
     "User-Agent": USER_AGENT,
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
-    "Accept-Encoding": "gzip, deflate, br",
+    "Accept-Encoding": "gzip, deflate",
     "Upgrade-Insecure-Requests": "1",
-    "Sec-Fetch-Dest": "document",
-    "Sec-Fetch-Mode": "navigate",
-    "Sec-Fetch-Site": "none",
-    "Sec-Fetch-User": "?1",
 }
 
 REQUEST_TIMEOUT_SECONDS = 20
@@ -69,7 +65,16 @@ def _html_to_text(html: str) -> tuple[str, str]:
         if text and len(text) >= 2:
             blocks.append(text)
 
-    combined = "\n".join(blocks) if blocks else main.get_text("\n", strip=True)
+    combined = "\n".join(blocks)
+    if len(combined) < MIN_USEFUL_TEXT_CHARS:
+        fallback = main.get_text("\n", strip=True)
+        if len(fallback) > len(combined):
+            combined = fallback
+    if len(combined) < MIN_USEFUL_TEXT_CHARS and soup.body is not None:
+        body_text = soup.body.get_text("\n", strip=True)
+        if len(body_text) > len(combined):
+            combined = body_text
+
     return clean_text(combined), title
 
 

@@ -631,3 +631,39 @@ def payment_receipt(
     if not row:
         raise HTTPException(status_code=404, detail="Payment not found")
     return _receipt_dict(row)
+
+
+@router.post("/cancel-subscription")
+def cancel_subscription(payload: dict = Depends(get_current_payload)):
+    """Cancel the signed-in user's currently active subscription."""
+    user_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                UPDATE subscriptions
+                SET status = 'cancelled'
+                WHERE user_id = %s
+                  AND status = 'active'
+                  AND expires_at > NOW()
+                RETURNING id, plan, status, expires_at
+                """,
+                (user_id,),
+            )
+            cancelled = cursor.fetchone()
+
+    if not cancelled:
+        raise HTTPException(
+            status_code=404,
+            detail="No active subscription found to cancel.",
+        )
+
+    return {
+        "message": f"Your {cancelled['plan'].capitalize()} subscription has been cancelled.",
+        "subscription": {
+            "id": cancelled["id"],
+            "plan": cancelled["plan"],
+            "status": cancelled["status"],
+            "expires_at": cancelled["expires_at"].isoformat() if cancelled.get("expires_at") else None,
+        },
+    }

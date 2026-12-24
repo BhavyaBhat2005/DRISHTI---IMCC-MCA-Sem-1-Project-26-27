@@ -210,4 +210,17 @@ class LegalAdvisorProfileUpdate(BaseModel):
     consultation_fee: Optional[float] = None
 
 
+class SupportTicketRequest(BaseModel):
+    full_name: str = Field(min_length=1, max_length=150)
+    email: EmailStr
+    organisation: Optional[str] = ""
+    enquiry_type: str = "support"
+    subject: str = Field(min_length=1, max_length=255)
+    message: str = Field(min_length=1)
+
+
+class SupportTicketStatusUpdate(BaseModel):
+    status: str
+
+
 # class admin_login(BaseModel):

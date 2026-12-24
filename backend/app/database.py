@@ -45,7 +45,8 @@ def _resolve_host_doh(hostname: str):
         except Exception:
             continue
 
-    _doh_cache[hostname] = (ip, now + _DOH_TTL_SECONDS)
+    if ip:
+        _doh_cache[hostname] = (ip, now + _DOH_TTL_SECONDS)
     return ip
 
 
@@ -62,6 +63,8 @@ def get_connection():
                     params["hostaddr"] = ip
             return psycopg.connect(**params)
         except Exception:
+            if host in _doh_cache:
+                _doh_cache.pop(host, None)
             return psycopg.connect(database_url)
 
     return psycopg.connect(

@@ -11,14 +11,14 @@ from typing import List, Optional
 import uuid
 
 import bcrypt
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 import psycopg
 from psycopg.rows import dict_row
 
 from app.ai_assistant import build_restricted_answer, rank_relevant_items
-from app.auth import create_access_token, get_current_payload, require_role
+from app.auth import create_access_token, decode_access_token, get_current_payload, require_role
 from app.compliance_engine import (
     fetch_framework_catalog,
     normalize_framework_keys,
@@ -58,6 +58,8 @@ from app.schemas import (
     ProfileUpdateRequest,
     ResetPasswordRequest,
     SignupRequest,
+    SupportTicketRequest,
+    SupportTicketStatusUpdate,
     UrlAssessmentRequest,
     UserLoginRequest,
     VerifyOTPRequest,
@@ -2833,4 +2835,171 @@ def get_consultation_assessment_report(
     return {
         "assessment": assessment,
         "findings": findings,
+    }
+
+
+@app.post("/support-tickets")
+def create_support_ticket(
+    data: SupportTicketRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    user_id = None
+    if authorization and authorization.startswith("Bearer "):
+        token_payload = decode_access_token(authorization[7:].strip())
+        if token_payload and token_payload.get("sub"):
+            user_id = int(token_payload["sub"])
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                INSERT INTO support_tickets
+                    (user_id, name, email, organisation, enquiry_type, subject, description, status)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'open')
+                RETURNING id, status, created_at
+                """,
+                (
+                    user_id,
+                    data.full_name.strip(),
+                    data.email,
+                    (data.organisation or "").strip(),
+                    data.enquiry_type.strip(),
+                    data.subject.strip(),
+                    data.message.strip(),
+                ),
+            )
+            ticket = cursor.fetchone()
+
+    return {
+        "message": "Enquiry submitted successfully",
+        "ticket_id": ticket["id"],
+        "status": ticket["status"],
+    }
+
+
+@app.get("/admin/support-tickets")
+def admin_list_support_tickets(payload: dict = Depends(require_role("admin"))):
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT id, user_id, name, email, organisation, enquiry_type,
+                       subject, description, status, created_at
+                FROM support_tickets
+                ORDER BY created_at DESC
+                """
+            )
+            rows = cursor.fetchall()
+
+    return {"tickets": rows}
+
+
+@app.patch("/admin/support-tickets/{ticket_id}")
+def admin_update_support_ticket(
+    ticket_id: int,
+    data: SupportTicketStatusUpdate,
+    payload: dict = Depends(require_role("admin")),
+):
+    allowed = {"open", "in_progress", "resolved", "closed"}
+    if data.status not in allowed:
+        raise HTTPException(status_code=400, detail="Invalid ticket status")
+
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                UPDATE support_tickets
+                SET status = %s
+                WHERE id = %s
+                RETURNING id, status
+                """,
+                (data.status, ticket_id),
+            )
+            updated = cursor.fetchone()
+
+    if not updated:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+
+    return {"message": f"Ticket #{ticket_id} updated to {updated['status']}.", "ticket": updated}
+
+
+@app.get("/admin/billing")
+def admin_billing_overview(payload: dict = Depends(require_role("admin"))):
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT
+                    COALESCE(SUM(amount) FILTER (WHERE status = 'paid'), 0) AS total_revenue,
+                    COUNT(*) FILTER (WHERE status = 'paid') AS paid_count,
+                    COUNT(*) AS total_payments
+                FROM payments
+                """
+            )
+            pay_stats = cursor.fetchone()
+
+            cursor.execute(
+                """
+                SELECT
+                    COUNT(*) FILTER (WHERE status = 'active' AND expires_at > NOW()) AS active_subs,
+                    COUNT(*) FILTER (WHERE status = 'cancelled') AS cancelled_subs
+                FROM subscriptions
+                """
+            )
+            sub_stats = cursor.fetchone()
+
+            cursor.execute(
+                """
+                SELECT s.id, s.user_id, s.plan, s.status, s.credits_granted,
+                       s.consultations_allowance, s.consultations_used,
+                       s.started_at, s.expires_at,
+                       u.full_name, u.email, u.organisation
+                FROM subscriptions s
+                JOIN users u ON u.user_id = s.user_id
+                ORDER BY s.created_at DESC
+                LIMIT 100
+                """
+            )
+            subscriptions = cursor.fetchall()
+
+            cursor.execute(
+                """
+                SELECT p.id, p.user_id, p.amount, p.status, p.kind, p.plan,
+                       p.payment_method, p.receipt_no, p.razorpay_payment_id,
+                       p.created_at, u.full_name, u.email, u.organisation
+                FROM payments p
+                JOIN users u ON u.user_id = p.user_id
+                ORDER BY p.created_at DESC
+                LIMIT 100
+                """
+            )
+            payments = cursor.fetchall()
+
+    return {
+        "summary": {
+            "total_revenue": float(pay_stats["total_revenue"] or 0),
+            "paid_count": int(pay_stats["paid_count"] or 0),
+            "total_payments": int(pay_stats["total_payments"] or 0),
+            "active_subscriptions": int(sub_stats["active_subs"] or 0),
+            "cancelled_subscriptions": int(sub_stats["cancelled_subs"] or 0),
+        },
+        "subscriptions": subscriptions,
+        "payments": [
+            {
+                "id": p["id"],
+                "user_id": p["user_id"],
+                "full_name": p["full_name"],
+                "email": p["email"],
+                "organisation": p["organisation"] or "",
+                "amount": float(p["amount"]) if p["amount"] is not None else 0.0,
+                "status": p["status"],
+                "kind": p["kind"],
+                "plan": p["plan"] or "-",
+                "payment_method": p["payment_method"] or "-",
+                "receipt_number": p["receipt_no"] or "-",
+                "razorpay_payment_id": p["razorpay_payment_id"] or "-",
+                "created_at": p["created_at"].isoformat() if p["created_at"] else None,
+            }
+            for p in payments
+        ],
     }
