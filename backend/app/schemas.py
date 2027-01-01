@@ -21,12 +21,12 @@ class SignupRequest(BaseModel):
     organisation: str
     industry: str
     email: EmailStr
-    password: str = Field(min_length=8)
+    password: str = Field(min_length=8, max_length=12)
 
     @field_validator("full_name")
     @classmethod
     def normalize_full_name(cls, value):
-        return value.strip().upper() if isinstance(value, str) else value
+        return _smart_title(value.strip()) if isinstance(value, str) else value
 
     @field_validator("organisation")
     @classmethod
@@ -62,7 +62,7 @@ class SignupRequest(BaseModel):
 # Login
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=1, max_length=12)
 
 
 class UserLoginRequest(LoginRequest):
@@ -93,8 +93,8 @@ class VerifyOTPRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     email: EmailStr
-    new_password: str = Field(min_length=8)
-    confirm_password: str
+    new_password: str = Field(min_length=8, max_length=12)
+    confirm_password: str = Field(min_length=8, max_length=12)
 
     @field_validator("new_password")
     @classmethod
@@ -131,7 +131,7 @@ class ProfileUpdateRequest(BaseModel):
     @field_validator("full_name")
     @classmethod
     def normalize_full_name(cls, value):
-        return value.strip().upper() if isinstance(value, str) else value
+        return _smart_title(value.strip()) if isinstance(value, str) else value
 
     @field_validator("organisation")
     @classmethod
