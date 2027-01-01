@@ -1,6 +1,7 @@
 # Environment variables / secrets
 .env
 backend/.env
+*.env.test
 *.pem
 *.key
 
