@@ -82,11 +82,11 @@ def _method_fields(entity: dict) -> tuple[Optional[str], Optional[str]]:
     return method, info
 
 
-def _fetch_payment_method(payment_id: str) -> tuple[Optional[str], Optional[str]]:
-    """Fetch the payment from Razorpay to learn how it was paid (card/upi/...)."""
+def _fetch_payment_entity(payment_id: str) -> Optional[dict]:
+    """Fetch the full payment entity from Razorpay (method, payer email/contact)."""
     key_id, key_secret = _razorpay_keys()
     if not key_id or not key_secret or not payment_id:
-        return None, None
+        return None
     try:
         resp = requests.get(
             f"{RAZORPAY_API}/payments/{payment_id}",
@@ -94,10 +94,24 @@ def _fetch_payment_method(payment_id: str) -> tuple[Optional[str], Optional[str]
             timeout=15,
         )
         if resp.ok:
-            return _method_fields(resp.json())
+            return resp.json()
     except requests.RequestException:
         pass
-    return None, None
+    return None
+
+
+def _payer_phone(contact: Optional[str]) -> Optional[str]:
+    """Normalize a Razorpay contact into +91XXXXXXXXXX, or None if not an Indian mobile."""
+    if not contact:
+        return None
+    digits = "".join(ch for ch in str(contact) if ch.isdigit())
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if len(digits) == 10 and digits[0] in "6789":
+        return f"+91{digits}"
+    return None
 
 
 def _razorpay_keys() -> tuple[str, str]:
@@ -335,7 +349,12 @@ def verify_payment(
     if not hmac.compare_digest(expected, data.razorpay_signature):
         raise HTTPException(status_code=400, detail="Payment signature verification failed.")
 
-    payment_method, payment_method_info = _fetch_payment_method(data.razorpay_payment_id)
+    entity = _fetch_payment_entity(data.razorpay_payment_id)
+    payment_method, payment_method_info = (
+        _method_fields(entity) if entity else (None, None)
+    )
+    payer_email = (entity or {}).get("email") or None
+    payer_phone = _payer_phone((entity or {}).get("contact"))
 
     user_id = int(payload.get("sub"))
     with get_connection() as connection:
@@ -346,7 +365,9 @@ def verify_payment(
                 SET status = 'paid',
                     razorpay_payment_id = %s,
                     payment_method = COALESCE(%s, payment_method),
-                    payment_method_info = COALESCE(%s, payment_method_info)
+                    payment_method_info = COALESCE(%s, payment_method_info),
+                    payer_email = COALESCE(%s, payer_email),
+                    payer_phone = COALESCE(%s, payer_phone)
                 WHERE razorpay_order_id = %s
                   AND user_id = %s
                   AND status = 'pending'
@@ -356,6 +377,8 @@ def verify_payment(
                     data.razorpay_payment_id,
                     payment_method,
                     payment_method_info,
+                    payer_email,
+                    payer_phone,
                     data.razorpay_order_id,
                     user_id,
                 ),
@@ -386,6 +409,8 @@ def verify_payment(
         "payment_id": payment_id,
         "receipt_no": receipt_no,
         "amount": PLANS[plan]["price_inr"],
+        "payer_email": payer_email,
+        "payer_phone": payer_phone,
     }
 
 
@@ -482,6 +507,8 @@ def _receipt_dict(row: dict) -> dict:
         "payment_method_info": row.get("payment_method_info"),
         "razorpay_order_id": row.get("razorpay_order_id"),
         "razorpay_payment_id": row.get("razorpay_payment_id"),
+        "payer_email": row.get("payer_email"),
+        "payer_phone": row.get("payer_phone"),
         "created_at": created.isoformat() if created else None,
         "paid_at": created.isoformat() if created and row.get("status") == "paid" else None,
     }
@@ -539,17 +566,23 @@ async def razorpay_webhook(request: Request):
     payment_id = None
     webhook_method = None
     webhook_method_info = None
+    payer_email = None
+    payer_phone = None
     if event_type == "payment.captured":
         entity = (payload.get("payment") or {}).get("entity") or {}
         order_id = entity.get("order_id")
         payment_id = entity.get("id")
         webhook_method, webhook_method_info = _method_fields(entity)
+        payer_email = entity.get("email") or None
+        payer_phone = _payer_phone(entity.get("contact"))
     elif event_type == "order.paid":
         order_entity = (payload.get("order") or {}).get("entity") or {}
         payment_entity = (payload.get("payment") or {}).get("entity") or {}
         order_id = order_entity.get("id") or payment_entity.get("order_id")
         payment_id = payment_entity.get("id")
         webhook_method, webhook_method_info = _method_fields(payment_entity)
+        payer_email = payment_entity.get("email") or None
+        payer_phone = _payer_phone(payment_entity.get("contact"))
 
     if not order_id:
         return {"status": "ignored", "event": event_type}
@@ -557,7 +590,11 @@ async def razorpay_webhook(request: Request):
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
             if not webhook_method and payment_id:
-                webhook_method, webhook_method_info = _fetch_payment_method(payment_id)
+                entity = _fetch_payment_entity(payment_id)
+                if entity:
+                    webhook_method, webhook_method_info = _method_fields(entity)
+                    payer_email = payer_email or entity.get("email")
+                    payer_phone = payer_phone or _payer_phone(entity.get("contact"))
 
             cursor.execute(
                 """
@@ -565,12 +602,14 @@ async def razorpay_webhook(request: Request):
                 SET status = 'paid',
                     razorpay_payment_id = COALESCE(%s, razorpay_payment_id),
                     payment_method = COALESCE(%s, payment_method),
-                    payment_method_info = COALESCE(%s, payment_method_info)
+                    payment_method_info = COALESCE(%s, payment_method_info),
+                    payer_email = COALESCE(%s, payer_email),
+                    payer_phone = COALESCE(%s, payer_phone)
                 WHERE razorpay_order_id = %s
                   AND status = 'pending'
                 RETURNING id, user_id, plan
                 """,
-                (payment_id, webhook_method, webhook_method_info, order_id),
+                (payment_id, webhook_method, webhook_method_info, payer_email, payer_phone, order_id),
             )
             updated = cursor.fetchone()
             if not updated:
@@ -608,6 +647,82 @@ def payment_history(payload: dict = Depends(get_current_payload)):
             )
             rows = cursor.fetchall()
     return {"payments": [_receipt_dict(r) for r in rows]}
+
+
+@router.get("/payer-details")
+def payer_details(payload: dict = Depends(get_current_payload)):
+    """Latest paid payment's payer email/phone — used to offer saving them to the profile."""
+    user_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT id, payer_email, payer_phone, created_at
+                FROM payments
+                WHERE user_id = %s
+                  AND status = 'paid'
+                  AND (payer_email IS NOT NULL OR payer_phone IS NOT NULL)
+                ORDER BY created_at DESC
+                LIMIT 1
+                """,
+                (user_id,),
+            )
+            row = cursor.fetchone()
+            cursor.execute("SELECT phone FROM users WHERE user_id = %s", (user_id,))
+            user = cursor.fetchone() or {}
+    if not row:
+        return {"payer_email": None, "payer_phone": None, "profile_phone": user.get("phone")}
+    created = row.get("created_at")
+    return {
+        "payment_id": row["id"],
+        "payer_email": row.get("payer_email"),
+        "payer_phone": row.get("payer_phone"),
+        "paid_at": created.isoformat() if created else None,
+        "profile_phone": user.get("phone"),
+    }
+
+
+class UsePayerPhoneRequest(BaseModel):
+    payment_id: Optional[int] = None
+
+
+@router.post("/use-payer-phone")
+def use_payer_phone(
+    data: UsePayerPhoneRequest,
+    payload: dict = Depends(get_current_payload),
+):
+    """Save the phone used at checkout onto the user's profile (explicit user opt-in)."""
+    user_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            if data.payment_id:
+                cursor.execute(
+                    """
+                    SELECT payer_phone FROM payments
+                    WHERE id = %s AND user_id = %s AND status = 'paid'
+                    """,
+                    (data.payment_id, user_id),
+                )
+            else:
+                cursor.execute(
+                    """
+                    SELECT payer_phone FROM payments
+                    WHERE user_id = %s AND status = 'paid' AND payer_phone IS NOT NULL
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    (user_id,),
+                )
+            row = cursor.fetchone()
+            phone = _payer_phone((row or {}).get("payer_phone"))
+            if not phone:
+                raise HTTPException(status_code=404, detail="No valid payment phone found")
+            cursor.execute(
+                "UPDATE users SET phone = %s WHERE user_id = %s RETURNING phone",
+                (phone, user_id),
+            )
+            updated = cursor.fetchone()
+    return {"phone": updated["phone"] if updated else phone}
 
 
 @router.get("/{payment_id}/receipt")

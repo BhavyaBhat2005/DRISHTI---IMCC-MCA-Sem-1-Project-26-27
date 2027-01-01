@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS users (
                    CHECK (role IN ('user', 'legal_advisor', 'admin')),
     organisation   VARCHAR(150),
     industry       VARCHAR(100),
+    notification_prefs JSONB NOT NULL DEFAULT '{}'::jsonb,
     is_active      BOOLEAN NOT NULL DEFAULT TRUE,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -180,7 +181,9 @@ CREATE TABLE IF NOT EXISTS payments (
     amount      NUMERIC(10, 2) CHECK (amount IS NULL OR amount >= 0),
     status      VARCHAR(30) NOT NULL DEFAULT 'pending'
                 CHECK (status IN ('pending', 'paid', 'failed', 'refunded')),
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    payer_email VARCHAR(255),
+    payer_phone VARCHAR(20)
 );
 
 CREATE INDEX IF NOT EXISTS idx_payments_user_id ON payments (user_id);
