@@ -153,38 +153,14 @@
                     </select>
                   </div>
                   <div class="field">
-                    <label for="memo-date">Meeting Date</label>
-                    <input type="date" id="memo-date" name="scheduled_at">
-                  </div>
-                </div>
-
-                <div class="form-grid-2">
-                  <div class="field">
-                    <label for="memo-slot">Meeting Time Slot</label>
-                    <input type="text" id="memo-slot" name="time_slot" placeholder="e.g. 2:00 PM">
-                  </div>
-                  <div class="field">
                     <label for="memo-link">Meeting Link (video call)</label>
                     <input type="url" id="memo-link" name="meeting_link" placeholder="https://meet.google.com/…">
                   </div>
                 </div>
 
-                <div class="form-grid-2">
-                  <div class="field">
-                    <label for="memo-citations">Statutory / Regulatory Citations</label>
-                    <input type="text" id="memo-citations" name="citations" placeholder="e.g. DPDP Act Sec. 6 &amp; 8">
-                  </div>
-                </div>
-
                 <div class="field">
-                  <label>Regulatory frameworks</label>
-                  <div class="scope-pill-group" id="memo-fw-group">
-                    <button type="button" class="scope-pill selected" data-fw="DPDP"><span class="pill-check">✓</span><span>DPDP</span></button>
-                    <button type="button" class="scope-pill selected" data-fw="IT Rules"><span class="pill-check">✓</span><span>IT Rules</span></button>
-                    <button type="button" class="scope-pill selected" data-fw="CERT-In"><span class="pill-check">✓</span><span>CERT-In</span></button>
-                    <button type="button" class="scope-pill selected" data-fw="MeitY"><span class="pill-check">✓</span><span>MeitY</span></button>
-                    <button type="button" class="scope-pill selected" data-fw="Digital India"><span class="pill-check">✓</span><span>Digital India</span></button>
-                  </div>
+                  <label for="memo-citations">Statutory / Regulatory Citations (optional)</label>
+                  <input type="text" id="memo-citations" name="citations" placeholder="e.g. DPDP Act Sec. 6 &amp; 8">
                 </div>
 
                 <div class="field">
@@ -245,25 +221,15 @@
                   </div>
                 </div>
 
-                <div class="form-grid-2">
-                  <div class="field">
-                    <label for="prof-specialisation">Field of specialisation</label>
-                    <select id="prof-specialisation" name="specialisation">
-                      <option value="Data Privacy &amp; Technology Law">Data Privacy &amp; Technology Law</option>
-                      <option value="Cybersecurity &amp; Incident Response">Cybersecurity &amp; Incident Response</option>
-                      <option value="FinTech &amp; Payment Regulation">FinTech &amp; Payment Regulation</option>
-                      <option value="Commercial, SaaS &amp; IP Governance">Commercial, SaaS &amp; IP Governance</option>
-                      <option value="Healthcare &amp; EdTech Regulatory">Healthcare &amp; EdTech Regulatory</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="prof-availability">Consultation availability</label>
-                    <select id="prof-availability" name="availability">
-                      <option value="available">Available for new requests</option>
-                      <option value="limited">Limited capacity</option>
-                      <option value="unavailable">Unavailable</option>
-                    </select>
-                  </div>
+                <div class="field">
+                  <label for="prof-specialisation">Field of specialisation</label>
+                  <select id="prof-specialisation" name="specialisation">
+                    <option value="Data Privacy &amp; Technology Law">Data Privacy &amp; Technology Law</option>
+                    <option value="Cybersecurity &amp; Incident Response">Cybersecurity &amp; Incident Response</option>
+                    <option value="FinTech &amp; Payment Regulation">FinTech &amp; Payment Regulation</option>
+                    <option value="Commercial, SaaS &amp; IP Governance">Commercial, SaaS &amp; IP Governance</option>
+                    <option value="Healthcare &amp; EdTech Regulatory">Healthcare &amp; EdTech Regulatory</option>
+                  </select>
                 </div>
 
                 <div class="form-grid-2">
@@ -277,26 +243,6 @@
                     <input type="text" id="prof-fee-display" name="consultation_fee_display" readonly value="1599">
                   </div>
                 </div>
-                <div class="field">
-                  <label for="prof-chambers">Chambers / Practice</label>
-                  <input type="text" id="prof-chambers" name="chambers">
-                </div>
-
-                <div class="field">
-                  <label>Regulatory frameworks</label>
-                  <div class="scope-pill-group" id="prof-fw-group">
-                    <button type="button" class="scope-pill selected" data-fw="DPDP"><span class="pill-check">✓</span><span>DPDP</span></button>
-                    <button type="button" class="scope-pill selected" data-fw="IT Rules"><span class="pill-check">✓</span><span>IT Rules</span></button>
-                    <button type="button" class="scope-pill selected" data-fw="CERT-In"><span class="pill-check">✓</span><span>CERT-In</span></button>
-                    <button type="button" class="scope-pill selected" data-fw="MeitY"><span class="pill-check">✓</span><span>MeitY</span></button>
-                    <button type="button" class="scope-pill selected" data-fw="Digital India"><span class="pill-check">✓</span><span>Digital India</span></button>
-                  </div>
-                </div>
-
-                <div class="field">
-                  <label for="prof-bio">Practice Bio</label>
-                  <textarea id="prof-bio" name="bio" rows="4" required></textarea>
-                </div>
 
                 <div class="btn-row">
                   <button type="submit" class="btn btn-primary">Save Profile</button>
@@ -306,25 +252,94 @@
           </div>
 
           <section class="card mt-lg">
-            <h2>Published Availability</h2>
-            <p class="small muted">Clients can only book the slots you publish here. Booked slots are blocked automatically once confirmed.</p>
-            <div class="form-row" style="align-items:flex-end;">
-              <div class="field">
-                <label for="slot-date">Date</label>
-                <input type="date" id="slot-date">
+            <div class="card-top" style="margin-bottom:6px;">
+              <div>
+                <h2>Published Availability</h2>
+                <p class="small muted">Select one or more dates and click multiple time slots to publish them at once. Past times are blocked automatically in real time.</p>
               </div>
-              <div class="field">
-                <label for="slot-start">Start time</label>
-                <input type="time" id="slot-start" value="10:00">
-              </div>
-              <div class="field">
-                <label for="slot-end">End time</label>
-                <input type="time" id="slot-end" value="10:30">
-              </div>
-              <div class="field">
-                <button type="button" id="slot-add-btn" class="btn btn-primary">Add slot</button>
-              </div>
+              <span class="live-clock-pill" id="slot-live-clock" title="Real-time clock (IST)">
+                <span class="live-dot"></span>
+                <span id="slot-live-clock-text">Live · IST</span>
+              </span>
             </div>
+
+            <div class="slot-builder">
+              <!-- Step 1: Select Dates -->
+              <div class="slot-step">
+                <div class="slot-step-head">
+                  <span class="slot-step-title">1. Choose date(s)</span>
+                  <div class="slot-presets">
+                    <button type="button" class="preset-btn" data-date-preset="today">Today</button>
+                    <button type="button" class="preset-btn" data-date-preset="tomorrow">Tomorrow</button>
+                    <button type="button" class="preset-btn" data-date-preset="next3">Next 3 days</button>
+                    <button type="button" class="preset-btn" data-date-preset="weekdays5">Next 5 weekdays</button>
+                    <button type="button" class="preset-btn" data-date-preset="clear">Clear</button>
+                  </div>
+                </div>
+                <div class="date-strip" id="slot-date-strip"></div>
+                <div class="date-add-row">
+                  <label class="small muted" for="slot-range-from">Custom range:</label>
+                  <input type="date" id="slot-range-from">
+                  <span class="small muted">to</span>
+                  <input type="date" id="slot-range-to">
+                  <button type="button" class="preset-btn" id="slot-range-add-btn">+ Add dates</button>
+                  <label class="small muted" style="display:inline-flex;align-items:center;gap:4px;">
+                    <input type="checkbox" id="slot-skip-weekends" checked style="height:auto;">
+                    <span>Weekdays only</span>
+                  </label>
+                </div>
+                <div class="selected-dates-bar" id="slot-selected-dates-bar"></div>
+              </div>
+
+              <!-- Step 2: Select Time Slots -->
+              <div class="slot-step">
+                <div class="slot-step-head">
+                  <span class="slot-step-title">2. Click time slot(s) to include</span>
+                  <div class="slot-presets">
+                    <span class="small muted">Duration:</span>
+                    <button type="button" class="preset-btn active" data-duration="30">30m</button>
+                    <button type="button" class="preset-btn" data-duration="45">45m</button>
+                    <button type="button" class="preset-btn" data-duration="60">60m</button>
+                  </div>
+                </div>
+                <div class="slot-presets" style="margin-bottom:10px;">
+                  <span class="small muted">Quick select:</span>
+                  <button type="button" class="preset-btn" data-time-preset="morning">Morning (9–12)</button>
+                  <button type="button" class="preset-btn" data-time-preset="afternoon">Afternoon (12–5)</button>
+                  <button type="button" class="preset-btn" data-time-preset="evening">Evening (5–8)</button>
+                  <button type="button" class="preset-btn" data-time-preset="fullday">Full day (10–6)</button>
+                  <button type="button" class="preset-btn" data-time-preset="clear">Clear</button>
+                </div>
+                <div class="time-grid" id="slot-time-grid"></div>
+              </div>
+
+              <!-- Publish bar -->
+              <div class="publish-bar">
+                <div class="small muted" id="slot-selection-summary">Select at least one date and one time slot.</div>
+                <button type="button" id="slot-publish-btn" class="btn btn-primary" disabled>Publish 0 slots</button>
+              </div>
+
+              <!-- Optional custom time -->
+              <details class="custom-slot-details">
+                <summary>+ Add a single custom time slot</summary>
+                <div class="custom-slot-row">
+                  <div>
+                    <label class="small muted" for="slot-date" style="display:block;margin-bottom:4px;">Date</label>
+                    <input type="date" id="slot-date">
+                  </div>
+                  <div>
+                    <label class="small muted" for="slot-start" style="display:block;margin-bottom:4px;">Start time</label>
+                    <input type="time" id="slot-start" value="10:00">
+                  </div>
+                  <div>
+                    <label class="small muted" for="slot-end" style="display:block;margin-bottom:4px;">End time</label>
+                    <input type="time" id="slot-end" value="10:30">
+                  </div>
+                  <button type="button" id="slot-add-btn" class="btn btn-sm">Add custom slot</button>
+                </div>
+              </details>
+            </div>
+
             <div id="advisor-slots-panel" class="mt-md">
               <p class="small muted">Loading availability...</p>
             </div>

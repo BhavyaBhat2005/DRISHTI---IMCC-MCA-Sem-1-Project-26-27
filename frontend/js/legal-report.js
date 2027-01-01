@@ -1,6 +1,10 @@
 // Legal report page — renders a completed consultation memo from the API.
 // Usage: legal-report.html?id=<consultation_id>
 
+if (typeof loadWorkspaceLayout === "function" && document.getElementById("app-sidebar")) {
+  loadWorkspaceLayout();
+}
+
 function esc(value) {
   return String(value || "")
     .replace(/&/g, "&amp;")
@@ -21,19 +25,8 @@ function fmtDate(iso, withTime) {
   return d.toLocaleDateString("en-IN", opts);
 }
 
-// advisor_response may end with "\n\nCitations: ..." (appended by the advisor UI).
-function splitMemo(raw) {
-  const text = String(raw || "");
-  const idx = text.search(/\n\s*Citations\s*:/i);
-  if (idx === -1) return { body: text.trim(), citations: "" };
-  return {
-    body: text.slice(0, idx).trim(),
-    citations: text.slice(idx).replace(/^\s*Citations\s*:\s*/i, "").trim()
-  };
-}
-
 function memoParagraphs(body) {
-  return body
+  return String(body || "").trim()
     .split(/\n{2,}/)
     .map(function (p) { return p.trim(); })
     .filter(Boolean)
@@ -47,8 +40,9 @@ function renderReport(c) {
   const root = document.getElementById("legal-report-root");
   if (!root) return;
 
-  const memo = splitMemo(c.advisor_response);
-  const hasMemo = memo.body.length > 0;
+  const memoBody = String(c.advisor_response || "").trim();
+  const citations = String(c.citations || "").trim();
+  const hasMemo = memoBody.length > 0;
   const statusLabel = String(c.status || "").replace(/_/g, " ");
   const meetingWhen = [fmtDate(c.scheduled_at, true), c.time_slot].filter(Boolean).join(" · ");
 
@@ -73,12 +67,14 @@ function renderReport(c) {
   }).join("");
 
   const guidanceHtml = hasMemo
-    ? '<h3>03 &nbsp;Advisor guidance</h3>' + memoParagraphs(memo.body)
+    ? '<h3>03 &nbsp;Advisor guidance</h3>' + memoParagraphs(memoBody)
     : '<h3>03 &nbsp;Advisor guidance</h3><p class="small muted">The advisor has not published guidance for this consultation yet.</p>';
 
-  const citationsHtml = memo.citations
-    ? '<h3>04 &nbsp;Regulatory citations</h3><p>' + esc(memo.citations) + "</p>"
+  const citationsHtml = citations
+    ? '<h3>04 &nbsp;Regulatory citations</h3><p style="white-space:pre-line;">' + esc(citations) + "</p>"
     : "";
+
+  const scopeNum = citations ? "05" : "04";
 
   const signoffDate = fmtDate(c.completed_at || c.created_at);
 
@@ -121,7 +117,7 @@ function renderReport(c) {
           "<p>The absence of a clause in the reviewed document does not establish the absence of an operational control. Internal procedures and legal obligations must be considered.</p>" +
         "</div>" +
 
-        "<h3>05 &nbsp;Scope &amp; qualifications</h3>" +
+        "<h3>" + scopeNum + " &nbsp;Scope &amp; qualifications</h3>" +
         "<p>Guidance reflects the information provided at the time of consultation and the agreed scope. " +
         "It is not a guarantee of compliance. Changes in facts or law may require further advice. " +
         "No advice is provided to third parties.</p>" +

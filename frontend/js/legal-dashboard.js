@@ -1,5 +1,4 @@
 const LEGAL_TOKEN_KEY = "drishti_legal_token";
-const ALL_FRAMEWORKS = ["DPDP", "IT Rules", "CERT-In", "MeitY", "Digital India"];
 
 let CACHED_CONSULTATIONS = [];
 let CURRENT_PROFILE = {
@@ -7,11 +6,7 @@ let CURRENT_PROFILE = {
   bar_id: "",
   specialization: "Data Privacy & Technology Law",
   experience_years: 0,
-  consultation_fee: 1599,
-  chambers: "DRISHTI Counsel Panel",
-  availability: "available",
-  frameworks: [...ALL_FRAMEWORKS],
-  bio: "Advises organisations on Indian data privacy and cybersecurity compliance."
+  consultation_fee: 1599
 };
 
 function autoCalculateFee(experienceYears) {
@@ -57,45 +52,11 @@ function showLegalBanner(msg) {
   banner.classList.remove("hidden");
 }
 
-function getSelectedFrameworks(groupId) {
-  const group = document.getElementById(groupId);
-  if (!group) return [];
-  return Array.from(group.querySelectorAll(".scope-pill.selected")).map(function (btn) {
-    return btn.getAttribute("data-fw");
-  });
-}
-
-function setSelectedFrameworks(groupId, frameworksValue) {
-  const group = document.getElementById(groupId);
-  if (!group) return;
-  const list = Array.isArray(frameworksValue)
-    ? frameworksValue
-    : String(frameworksValue || "")
-        .split(",")
-        .map(function (s) { return s.trim(); })
-        .filter(Boolean);
-
-  group.querySelectorAll(".scope-pill").forEach(function (btn) {
-    const fw = btn.getAttribute("data-fw");
-    btn.classList.toggle("selected", list.includes(fw));
-  });
-}
-
-function initScopePillGroups() {
-  document.querySelectorAll(".scope-pill-group .scope-pill").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      this.classList.toggle("selected");
-    });
-  });
-}
-
 function syncCounselLabels() {
   const sidebarName = document.getElementById("sidebar-counsel-name");
   const topbarName = document.getElementById("topbar-counsel-name");
-  const kpiFw = document.getElementById("kpi-frameworks");
   if (sidebarName) sidebarName.textContent = CURRENT_PROFILE.full_name;
   if (topbarName) topbarName.textContent = CURRENT_PROFILE.full_name;
-  if (kpiFw) kpiFw.textContent = String((CURRENT_PROFILE.frameworks || ALL_FRAMEWORKS).length);
 }
 
 function renderAdvisorProfile() {
@@ -107,8 +68,7 @@ function renderAdvisorProfile() {
       "<p><strong>Bar / Counsel ID:</strong> " + esc(p.bar_id || "Not set") + "</p>" +
       "<p><strong>Specialisation:</strong> " + esc(p.specialization) + "</p>" +
       "<p><strong>Experience:</strong> " + esc(p.experience_years ?? 0) + " years</p>" +
-      "<p><strong>Consultation Fee:</strong> INR " + esc(p.consultation_fee ?? 1599) + "</p>" +
-      "<p><strong>Availability:</strong> " + esc(p.availability || "available") + "</p>";
+      "<p><strong>Consultation Fee:</strong> INR " + esc(p.consultation_fee ?? 1599) + "</p>";
   }
 
   const nameInput = document.getElementById("prof-name");
@@ -116,18 +76,12 @@ function renderAdvisorProfile() {
   const specSelect = document.getElementById("prof-specialisation");
   const expInput = document.getElementById("prof-experience");
   const feeDisplay = document.getElementById("prof-fee-display");
-  const chambersInput = document.getElementById("prof-chambers");
-  const availInput = document.getElementById("prof-availability");
-  const bioInput = document.getElementById("prof-bio");
 
   if (nameInput) nameInput.value = p.full_name || "";
   if (barInput) barInput.value = p.bar_id || "";
   if (specSelect && p.specialization) specSelect.value = p.specialization;
   if (expInput) expInput.value = p.experience_years ?? 0;
   if (feeDisplay) feeDisplay.value = p.consultation_fee ?? autoCalculateFee(p.experience_years);
-  if (chambersInput) chambersInput.value = p.chambers || "DRISHTI Counsel Panel";
-  if (availInput) availInput.value = p.availability || "available";
-  if (bioInput) bioInput.value = p.bio || "";
 }
 
 async function loadAdvisorProfile() {
@@ -211,13 +165,11 @@ async function openConsultationInEditor(requestId) {
   document.getElementById("memo-request-id").value = item.id;
   setupRescheduleCard(item);
   document.getElementById("memo-status").value = item.status || "requested";
-  document.getElementById("memo-date").value = item.scheduled_at ? String(item.scheduled_at).slice(0, 10) : "";
-  document.getElementById("memo-slot").value = item.time_slot || "";
   const linkInput = document.getElementById("memo-link");
   if (linkInput) linkInput.value = item.meeting_link || "";
-  document.getElementById("memo-citations").value = "";
+  const citationsInput = document.getElementById("memo-citations");
+  if (citationsInput) citationsInput.value = item.citations || "";
   document.getElementById("memo-body").value = item.advisor_response || "";
-  setSelectedFrameworks("memo-fw-group", item.frameworks);
 
   if (dlBtn) {
     if (item.assessment_id) {
@@ -338,7 +290,8 @@ function renderCompletedMemos() {
         '<div class="memo-item">' +
           "<strong>#" + c.id + " &mdash; " + esc(c.workspace) + " (" + esc(c.assessment_name) + ")</strong>" +
           '<p class="small muted mt-xs">Client: ' + esc(c.client_name) + " | Frameworks: " + esc(c.frameworks) + "</p>" +
-          '<p class="mt-xs">' + esc(c.advisor_response || "No memo text.") + "</p>" +
+          '<p class="mt-xs" style="white-space:pre-line;">' + esc(c.advisor_response || "No memo text.") + "</p>" +
+          (c.citations ? '<p class="small muted mt-xs"><strong>Citations:</strong> ' + esc(c.citations) + "</p>" : "") +
         "</div>"
       );
     })
@@ -360,7 +313,6 @@ if (!session.token) {
   window.location.href = "legal-login.html";
 }
 
-initScopePillGroups();
 syncCounselLabels();
 loadAdvisorProfile();
 loadConsultations();
@@ -390,15 +342,13 @@ document.getElementById("legal-memo-form")?.addEventListener("submit", async fun
   const id = document.getElementById("memo-request-id").value;
   if (!id) return;
 
-  const citations = document.getElementById("memo-citations").value.trim();
+  const citations = (document.getElementById("memo-citations")?.value || "").trim();
   const body = document.getElementById("memo-body").value.trim();
-  const fullMemo = citations ? (body + "\n\nCitations: " + citations) : body;
 
   const payload = {
     status: document.getElementById("memo-status").value,
-    advisor_response: fullMemo,
-    scheduled_at: document.getElementById("memo-date").value || null,
-    time_slot: document.getElementById("memo-slot").value.trim() || null,
+    advisor_response: body,
+    citations: citations,
     meeting_link: (document.getElementById("memo-link")?.value || "").trim() || null
   };
 
@@ -437,8 +387,76 @@ document.getElementById("prof-experience")?.addEventListener("input", function (
   }
 });
 
-// ---- Advisor availability manager ----
-const slotPanel = { month: new Date(), slots: [] };
+// ---- Real-time multi-slot advisor availability manager ----
+const SLOT_TZ = "Asia/Kolkata";
+const slotPanel = {
+  month: new Date(),
+  slots: [],
+  filter: "upcoming", // upcoming | available | booked | all
+  selectedDates: new Set(),
+  selectedTimes: new Set(), // "HH:MM"
+  duration: 30,
+  clockTimer: null,
+  refreshTimer: null,
+  // cache of slots across months for quick duplicate/booked detection on selected date
+  knownByDate: {}
+};
+
+function istNow() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: SLOT_TZ,
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+    hour12: false
+  }).formatToParts(new Date());
+  const map = {};
+  parts.forEach(function (p) { map[p.type] = p.value; });
+  const h = map.hour === "24" ? "00" : map.hour;
+  return {
+    dateStr: map.year + "-" + map.month + "-" + map.day,
+    timeStr: h + ":" + map.minute,
+    minutes: parseInt(h, 10) * 60 + parseInt(map.minute, 10),
+    label: new Date().toLocaleString("en-IN", {
+      timeZone: SLOT_TZ,
+      weekday: "short", day: "2-digit", month: "short",
+      hour: "2-digit", minute: "2-digit", hour12: true
+    }) + " IST"
+  };
+}
+
+function addDaysIso(iso, days) {
+  const parts = iso.split("-").map(Number);
+  const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + days));
+  return d.toISOString().slice(0, 10);
+}
+
+function isoDayOfWeek(iso) {
+  const parts = iso.split("-").map(Number);
+  return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay(); // 0=Sun..6=Sat
+}
+
+function hhmmFromMins(mins) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+}
+
+function labelFromHhmm(hhmm) {
+  const parts = hhmm.split(":").map(Number);
+  const h = parts[0];
+  const m = parts[1];
+  const suffix = h < 12 ? "AM" : "PM";
+  const h12 = h % 12 || 12;
+  return h12 + ":" + String(m).padStart(2, "0") + " " + suffix;
+}
+
+function isTimePastOnDate(iso, hhmm) {
+  const now = istNow();
+  if (iso < now.dateStr) return true;
+  if (iso > now.dateStr) return false;
+  const parts = hhmm.split(":").map(Number);
+  return (parts[0] * 60 + parts[1]) <= now.minutes;
+}
 
 function slotMonthKey() {
   return slotPanel.month.getFullYear() + "-" + String(slotPanel.month.getMonth() + 1).padStart(2, "0");
@@ -447,43 +465,437 @@ function slotMonthLabel() {
   return slotPanel.month.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 }
 function fmtSlotDate(iso) {
+  const now = istNow();
   const d = new Date(iso + "T00:00:00");
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", weekday: "short" });
+  const base = d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", weekday: "short" });
+  if (iso === now.dateStr) return "Today · " + base;
+  if (iso === addDaysIso(now.dateStr, 1)) return "Tomorrow · " + base;
+  return base;
+}
+function fmtShortDate(iso) {
+  const d = new Date(iso + "T00:00:00");
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+}
+
+function updateLiveClock() {
+  const el = document.getElementById("slot-live-clock-text");
+  const now = istNow();
+  if (el) el.textContent = "Live · " + now.label;
+  // Keep date inputs min locked to today in real time
+  ["slot-date", "slot-range-from", "slot-range-to"].forEach(function (id) {
+    const inp = document.getElementById(id);
+    if (inp) inp.min = now.dateStr;
+  });
+}
+
+function buildTimeOptions(durationMins) {
+  // 09:00 through 20:30 start times
+  const list = [];
+  for (let m = 9 * 60; m + durationMins <= 21 * 60; m += durationMins) {
+    list.push({ start: hhmmFromMins(m), end: hhmmFromMins(m + durationMins), startMins: m });
+  }
+  return list;
+}
+
+function getPublishablePairs() {
+  const dates = Array.from(slotPanel.selectedDates).sort();
+  const times = Array.from(slotPanel.selectedTimes).sort();
+  const pairs = [];
+  dates.forEach(function (d) {
+    times.forEach(function (t) {
+      if (isTimePastOnDate(d, t)) return;
+      const parts = t.split(":").map(Number);
+      const endMins = parts[0] * 60 + parts[1] + slotPanel.duration;
+      if (endMins > 24 * 60) return;
+      const existing = (slotPanel.knownByDate[d] || []).find(function (s) { return s.start_time === t; });
+      if (existing) return;
+      pairs.push({ slot_date: d, start_time: t, end_time: hhmmFromMins(endMins) });
+    });
+  });
+  return pairs;
+}
+
+function renderDateStrip() {
+  const strip = document.getElementById("slot-date-strip");
+  if (!strip) return;
+  const now = istNow();
+  const pills = [];
+  for (let i = 0; i < 14; i++) {
+    const iso = addDaysIso(now.dateStr, i);
+    const d = new Date(iso + "T00:00:00");
+    const dayLbl = i === 0 ? "Today" : (i === 1 ? "Tmrw" : d.toLocaleDateString("en-IN", { weekday: "short" }));
+    const numLbl = d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+    const sel = slotPanel.selectedDates.has(iso);
+    pills.push(
+      '<button type="button" class="date-pill' + (sel ? " selected" : "") + '" data-pick-date="' + iso + '">' +
+        '<span class="dp-day">' + esc(dayLbl) + "</span>" +
+        '<span class="dp-num">' + esc(numLbl) + "</span>" +
+      "</button>"
+    );
+  }
+  strip.innerHTML = pills.join("");
+  strip.querySelectorAll("[data-pick-date]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const iso = btn.getAttribute("data-pick-date");
+      if (slotPanel.selectedDates.has(iso)) slotPanel.selectedDates.delete(iso);
+      else slotPanel.selectedDates.add(iso);
+      renderSlotBuilder();
+    });
+  });
+
+  // Render tags for any extra selected dates beyond the 14-day strip
+  const bar = document.getElementById("slot-selected-dates-bar");
+  if (bar) {
+    const sorted = Array.from(slotPanel.selectedDates).sort();
+    if (!sorted.length) {
+      bar.innerHTML = '<span class="small muted">No dates selected yet.</span>';
+    } else {
+      bar.innerHTML = '<span class="small muted">' + sorted.length + ' date(s):</span>' +
+        sorted.map(function (iso) {
+          return '<span class="date-tag">' + esc(fmtShortDate(iso)) +
+            '<button type="button" data-unpick-date="' + iso + '" title="Remove date">&times;</button></span>';
+        }).join("");
+      bar.querySelectorAll("[data-unpick-date]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          slotPanel.selectedDates.delete(b.getAttribute("data-unpick-date"));
+          renderSlotBuilder();
+        });
+      });
+    }
+  }
+}
+
+function renderTimeGrid() {
+  const grid = document.getElementById("slot-time-grid");
+  if (!grid) return;
+  const options = buildTimeOptions(slotPanel.duration);
+  const selDates = Array.from(slotPanel.selectedDates).sort();
+  const singleDate = selDates.length === 1 ? selDates[0] : null;
+  const onlyPastIfAllDates = function (start) {
+    if (!selDates.length) return false;
+    return selDates.every(function (d) { return isTimePastOnDate(d, start); });
+  };
+
+  grid.innerHTML = options.map(function (opt) {
+    const allPast = onlyPastIfAllDates(opt.start);
+    const existing = singleDate
+      ? (slotPanel.knownByDate[singleDate] || []).find(function (s) { return s.start_time === opt.start; })
+      : null;
+    const isBooked = existing && existing.status !== "available";
+    const isPublished = existing && existing.status === "available";
+    const isSelected = slotPanel.selectedTimes.has(opt.start) && !allPast && !existing;
+    let cls = "time-chip";
+    let sub = "";
+    let disabled = false;
+    if (allPast) {
+      disabled = true;
+      sub = "<small>Passed</small>";
+    } else if (isBooked) {
+      cls += " is-booked";
+      disabled = true;
+      sub = "<small>" + esc(existing.status) + "</small>";
+    } else if (isPublished) {
+      cls += " is-existing";
+      disabled = true;
+      sub = "<small>Published</small>";
+    } else if (isSelected) {
+      cls += " selected";
+      sub = "<small>to " + esc(labelFromHhmm(opt.end)) + "</small>";
+    } else {
+      sub = "<small>" + slotPanel.duration + " min</small>";
+    }
+    return '<button type="button" class="' + cls + '" data-pick-time="' + opt.start + '"' +
+      (disabled ? " disabled" : "") + ">" + esc(labelFromHhmm(opt.start)) + sub + "</button>";
+  }).join("");
+
+  grid.querySelectorAll("[data-pick-time]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const t = btn.getAttribute("data-pick-time");
+      if (slotPanel.selectedTimes.has(t)) slotPanel.selectedTimes.delete(t);
+      else slotPanel.selectedTimes.add(t);
+      renderSlotBuilder();
+    });
+  });
+}
+
+function updatePublishBar() {
+  const btn = document.getElementById("slot-publish-btn");
+  const summary = document.getElementById("slot-selection-summary");
+  const pairs = getPublishablePairs();
+  if (btn) {
+    btn.disabled = pairs.length === 0;
+    btn.textContent = "Publish " + pairs.length + " slot" + (pairs.length === 1 ? "" : "s");
+  }
+  if (summary) {
+    if (!slotPanel.selectedDates.size && !slotPanel.selectedTimes.size) {
+      summary.textContent = "Select at least one date and one time slot.";
+    } else if (!slotPanel.selectedDates.size) {
+      summary.textContent = "Now select one or more dates above.";
+    } else if (!slotPanel.selectedTimes.size) {
+      summary.textContent = "Now click one or more time slots (or use a quick-select preset).";
+    } else if (pairs.length === 0) {
+      summary.textContent = "All selected combinations are already published or in the past.";
+    } else {
+      summary.textContent = "Ready to publish " + pairs.length + " new slot(s) across " +
+        slotPanel.selectedDates.size + " date(s) (" + slotPanel.duration + " min each).";
+    }
+  }
+}
+
+function renderSlotBuilder() {
+  updateLiveClock();
+  renderDateStrip();
+  renderTimeGrid();
+  updatePublishBar();
+}
+
+function applyDatePreset(preset) {
+  const now = istNow();
+  if (preset === "clear") {
+    slotPanel.selectedDates.clear();
+  } else if (preset === "today") {
+    slotPanel.selectedDates.add(now.dateStr);
+  } else if (preset === "tomorrow") {
+    slotPanel.selectedDates.add(addDaysIso(now.dateStr, 1));
+  } else if (preset === "next3") {
+    for (let i = 0; i < 3; i++) slotPanel.selectedDates.add(addDaysIso(now.dateStr, i));
+  } else if (preset === "weekdays5") {
+    let added = 0;
+    for (let i = 0; i < 14 && added < 5; i++) {
+      const iso = addDaysIso(now.dateStr, i);
+      const dow = isoDayOfWeek(iso);
+      if (dow >= 1 && dow <= 5) {
+        slotPanel.selectedDates.add(iso);
+        added++;
+      }
+    }
+  }
+  renderSlotBuilder();
+}
+
+function applyTimePreset(preset) {
+  const options = buildTimeOptions(slotPanel.duration);
+  if (preset === "clear") {
+    slotPanel.selectedTimes.clear();
+    renderSlotBuilder();
+    return;
+  }
+  const ranges = {
+    morning: [9 * 60, 12 * 60],
+    afternoon: [12 * 60, 17 * 60],
+    evening: [17 * 60, 20 * 60],
+    fullday: [10 * 60, 18 * 60]
+  };
+  const r = ranges[preset];
+  if (!r) return;
+  options.forEach(function (opt) {
+    if (opt.startMins >= r[0] && opt.startMins < r[1]) {
+      slotPanel.selectedTimes.add(opt.start);
+    }
+  });
+  renderSlotBuilder();
+}
+
+function initSlotBuilderControls() {
+  const now = istNow();
+  const fromEl = document.getElementById("slot-range-from");
+  const toEl = document.getElementById("slot-range-to");
+  const singleDateEl = document.getElementById("slot-date");
+  if (fromEl && !fromEl.value) fromEl.value = now.dateStr;
+  if (toEl && !toEl.value) toEl.value = addDaysIso(now.dateStr, 4);
+  if (singleDateEl && !singleDateEl.value) singleDateEl.value = now.dateStr;
+
+  // Default to Today selected so advisor immediately sees real-time disabled past slots
+  if (slotPanel.selectedDates.size === 0) {
+    slotPanel.selectedDates.add(now.dateStr);
+  }
+
+  document.querySelectorAll("[data-date-preset]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      applyDatePreset(btn.getAttribute("data-date-preset"));
+    });
+  });
+
+  document.querySelectorAll("[data-duration]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const next = parseInt(btn.getAttribute("data-duration"), 10);
+      if (!next || next === slotPanel.duration) return;
+      slotPanel.duration = next;
+      slotPanel.selectedTimes.clear();
+      document.querySelectorAll("[data-duration]").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      renderSlotBuilder();
+    });
+  });
+
+  document.querySelectorAll("[data-time-preset]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      applyTimePreset(btn.getAttribute("data-time-preset"));
+    });
+  });
+
+  document.getElementById("slot-range-add-btn")?.addEventListener("click", function () {
+    const f = document.getElementById("slot-range-from")?.value;
+    const t = document.getElementById("slot-range-to")?.value;
+    const skipWknd = !!document.getElementById("slot-skip-weekends")?.checked;
+    if (!f || !t || t < f) {
+      showLegalBanner("Please choose a valid From / To date range.");
+      return;
+    }
+    const todayStr = istNow().dateStr;
+    let cur = f < todayStr ? todayStr : f;
+    let guard = 0;
+    while (cur <= t && guard < 62) {
+      const dow = isoDayOfWeek(cur);
+      if (!skipWknd || (dow >= 1 && dow <= 5)) {
+        slotPanel.selectedDates.add(cur);
+      }
+      cur = addDaysIso(cur, 1);
+      guard++;
+    }
+    renderSlotBuilder();
+  });
+
+  document.getElementById("slot-publish-btn")?.addEventListener("click", async function () {
+    const pairs = getPublishablePairs();
+    if (!pairs.length) return;
+    const btn = this;
+    const oldText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Publishing...";
+    try {
+      const res = await sendJson(
+        "/legal/advisor-slots",
+        "POST",
+        { slots: pairs, timezone: SLOT_TZ },
+        LEGAL_TOKEN_KEY
+      );
+      if (res && !handleUnauthorized(res)) {
+        showLegalBanner(res.message);
+        slotPanel.selectedTimes.clear();
+        await loadAdvisorSlots();
+      }
+    } finally {
+      btn.textContent = oldText;
+      renderSlotBuilder();
+    }
+  });
+
+  // Live clock + real-time past-slot auto-update every 30s
+  if (!slotPanel.clockTimer) {
+    slotPanel.clockTimer = setInterval(function () {
+      updateLiveClock();
+      if (!document.getElementById("tab-profile")?.classList.contains("hidden")) {
+        renderTimeGrid();
+        updatePublishBar();
+        renderAdvisorSlots();
+      }
+    }, 30000);
+  }
+  // Auto-refresh DB state every 60s when viewing Profile tab
+  if (!slotPanel.refreshTimer) {
+    slotPanel.refreshTimer = setInterval(function () {
+      if (!document.getElementById("tab-profile")?.classList.contains("hidden")) {
+        loadAdvisorSlots();
+      }
+    }, 60000);
+  }
+
+  renderSlotBuilder();
 }
 
 async function loadAdvisorSlots() {
   const panel = document.getElementById("advisor-slots-panel");
   if (!panel) return;
-  const data = await getJson("/legal/advisor-slots?month=" + slotMonthKey(), LEGAL_TOKEN_KEY);
+  const data = await getJson("/legal/advisor-slots?month=" + slotMonthKey() + "&tz=" + encodeURIComponent(SLOT_TZ), LEGAL_TOKEN_KEY);
   if (!data || handleUnauthorized(data)) return;
   slotPanel.slots = data.slots || [];
+  // Update cache for duplicate detection on dates in this month
+  const prefix = slotMonthKey();
+  Object.keys(slotPanel.knownByDate).forEach(function (d) {
+    if (d.startsWith(prefix)) delete slotPanel.knownByDate[d];
+  });
+  slotPanel.slots.forEach(function (s) {
+    (slotPanel.knownByDate[s.date] = slotPanel.knownByDate[s.date] || []).push(s);
+  });
+  renderSlotBuilder();
   renderAdvisorSlots();
 }
 
 function renderAdvisorSlots() {
   const panel = document.getElementById("advisor-slots-panel");
   if (!panel) return;
+
+  const visibleSlots = slotPanel.slots.map(function (s) {
+    const past = isTimePastOnDate(s.date, s.start_time);
+    return Object.assign({}, s, { _isPast: past });
+  }).filter(function (s) {
+    if (slotPanel.filter === "upcoming") return !s._isPast;
+    if (slotPanel.filter === "available") return s.status === "available" && !s._isPast;
+    if (slotPanel.filter === "booked") return s.status === "booked" || s.status === "held";
+    return true;
+  });
+
+  const byDate = {};
+  visibleSlots.forEach(function (s) {
+    (byDate[s.date] = byDate[s.date] || []).push(s);
+  });
+  const dateList = Object.keys(byDate).sort();
+
+  const filterBtn = function (key, label) {
+    return '<button type="button" class="preset-btn' + (slotPanel.filter === key ? " active" : "") + '" data-slot-filter="' + key + '">' + esc(label) + "</button>";
+  };
+
   let html =
-    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
-      '<button type="button" class="btn btn-sm" id="slot-month-prev">&larr;</button>' +
-      "<strong>" + esc(slotMonthLabel()) + "</strong>" +
-      '<button type="button" class="btn btn-sm" id="slot-month-next">&rarr;</button>' +
+    '<div class="slots-toolbar">' +
+      '<div class="slots-month-nav">' +
+        '<button type="button" class="btn btn-sm" id="slot-month-prev">&larr;</button>' +
+        "<strong>" + esc(slotMonthLabel()) + "</strong>" +
+        '<button type="button" class="btn btn-sm" id="slot-month-next">&rarr;</button>' +
+      "</div>" +
+      '<div class="slot-presets">' +
+        filterBtn("upcoming", "Upcoming") +
+        filterBtn("available", "Available") +
+        filterBtn("booked", "Booked / Held") +
+        filterBtn("all", "All") +
+      "</div>" +
+    "</div>" +
+    '<div class="slots-legend">' +
+      '<span><i class="legend-dot" style="background:#b7dec6;"></i>Available (click × to remove)</span>' +
+      '<span><i class="legend-dot" style="background:#edd7a3;"></i>Held (awaiting payment)</span>' +
+      '<span><i class="legend-dot" style="background:#c9d7ea;"></i>Booked</span>' +
+      '<span><i class="legend-dot" style="background:#dde2ea;"></i>Past</span>' +
     "</div>";
 
-  if (!slotPanel.slots.length) {
-    html += '<p class="small muted">No slots published this month.</p>';
+  if (!dateList.length) {
+    html += '<p class="small muted">No matching slots for this month.</p>';
   } else {
-    html += '<div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Time</th><th>Status</th><th></th></tr></thead><tbody>';
-    html += slotPanel.slots.map(function (s) {
-      const canDelete = s.status === "available";
-      return "<tr>" +
-        "<td>" + esc(fmtSlotDate(s.date)) + "</td>" +
-        "<td>" + esc(s.label) + "</td>" +
-        '<td><span class="badge">' + esc(s.status) + "</span></td>" +
-        "<td>" + (canDelete ? '<button type="button" class="btn btn-sm" data-del-slot="' + s.id + '">Remove</button>' : "") + "</td>" +
-      "</tr>";
+    html += dateList.map(function (iso) {
+      const daySlots = byDate[iso];
+      const freeIds = daySlots
+        .filter(function (s) { return s.status === "available" && !s._isPast; })
+        .map(function (s) { return s.id; });
+      const chips = daySlots.map(function (s) {
+        const cls = s._isPast && s.status === "available" ? "past" : s.status;
+        const canDel = s.status === "available";
+        const timeTxt = s.label + (s.end_label ? "–" + s.end_label : "");
+        return '<span class="slot-status-chip ' + esc(cls) + '">' +
+          esc(timeTxt) +
+          (s.status === "held" ? " <small>(held)</small>" : (s.status === "booked" ? " <small>(booked)</small>" : "")) +
+          (canDel ? '<button type="button" class="chip-x" data-del-slot="' + s.id + '" title="Remove slot">&times;</button>' : "") +
+        "</span>";
+      }).join("");
+      return '<div class="day-group">' +
+        '<div class="day-group-head">' +
+          "<strong>" + esc(fmtSlotDate(iso)) + ' <span class="small muted">(' + daySlots.length + ")</span></strong>" +
+          (freeIds.length > 1
+            ? '<button type="button" class="preset-btn" data-clear-day="' + freeIds.join(",") + '">Clear ' + freeIds.length + " free</button>"
+            : "") +
+        "</div>" +
+        '<div class="day-chips">' + chips + "</div>" +
+      "</div>";
     }).join("");
-    html += "</tbody></table></div>";
   }
   panel.innerHTML = html;
 
@@ -495,11 +907,29 @@ function renderAdvisorSlots() {
     slotPanel.month = new Date(slotPanel.month.getFullYear(), slotPanel.month.getMonth() + 1, 1);
     loadAdvisorSlots();
   });
+  panel.querySelectorAll("[data-slot-filter]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      slotPanel.filter = btn.getAttribute("data-slot-filter");
+      renderAdvisorSlots();
+    });
+  });
   panel.querySelectorAll("[data-del-slot]").forEach(function (btn) {
     btn.addEventListener("click", async function () {
       const res = await sendJson("/legal/advisor-slots/" + btn.getAttribute("data-del-slot"), "DELETE", null, LEGAL_TOKEN_KEY);
       if (res && !handleUnauthorized(res)) {
         showLegalBanner(res.message || "Slot removed.");
+        loadAdvisorSlots();
+      }
+    });
+  });
+  panel.querySelectorAll("[data-clear-day]").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      const ids = btn.getAttribute("data-clear-day").split(",").map(Number).filter(Boolean);
+      if (!ids.length) return;
+      if (!confirm("Remove all " + ids.length + " free upcoming slot(s) on this day?")) return;
+      const res = await sendJson("/legal/advisor-slots/delete-bulk", "POST", { slot_ids: ids }, LEGAL_TOKEN_KEY);
+      if (res && !handleUnauthorized(res)) {
+        showLegalBanner(res.message || "Slots removed.");
         loadAdvisorSlots();
       }
     });
@@ -514,12 +944,19 @@ document.getElementById("slot-add-btn")?.addEventListener("click", async functio
     showLegalBanner("Please fill in date, start and end time.");
     return;
   }
-  const res = await sendJson("/legal/advisor-slots", "POST", { slots: [{ slot_date: date, start_time: start, end_time: end }] }, LEGAL_TOKEN_KEY);
+  const res = await sendJson(
+    "/legal/advisor-slots",
+    "POST",
+    { slots: [{ slot_date: date, start_time: start, end_time: end }], timezone: SLOT_TZ },
+    LEGAL_TOKEN_KEY
+  );
   if (res && !handleUnauthorized(res)) {
     showLegalBanner(res.message);
     loadAdvisorSlots();
   }
 });
+
+initSlotBuilderControls();
 
 // ---- Advisor reschedule proposal ----
 const resched = { consultId: null, month: new Date(), date: null, slots: [], chosen: null };
@@ -535,9 +972,11 @@ async function loadReschedSlots() {
   const picker = document.getElementById("advisor-resched-picker");
   if (!picker) return;
   picker.innerHTML = '<p class="small muted">Loading availability...</p>';
-  const data = await getJson("/legal/advisor-slots?month=" + reschedMonthKey(), LEGAL_TOKEN_KEY);
+  const data = await getJson("/legal/advisor-slots?month=" + reschedMonthKey() + "&tz=" + encodeURIComponent(SLOT_TZ), LEGAL_TOKEN_KEY);
   if (!data || handleUnauthorized(data)) return;
-  resched.slots = (data.slots || []).filter(function (s) { return s.status === "available"; });
+  resched.slots = (data.slots || []).filter(function (s) {
+    return s.status === "available" && !isTimePastOnDate(s.date, s.start_time);
+  });
   renderReschedPicker();
 }
 

@@ -4,7 +4,6 @@ const ADMIN_REDIRECT_URL = "admin-dashboard.html";
 const adminForm = document.getElementById("admin-login-form");
 const emailInput = document.getElementById("admin-email");
 const passwordInput = document.getElementById("admin-password");
-const codeInput = document.getElementById("admin-code");
 const rememberInput = document.getElementById("admin-remember");
 const submitBtn = document.getElementById("admin-submit-btn");
 const alertBox = document.getElementById("admin-alert");
@@ -35,7 +34,6 @@ if (adminForm) {
 
     const email = emailInput.value.trim();
     const password = passwordInput.value;
-    const otpCode = codeInput.value.trim();
 
     if (!email || !password) {
       showAdminError("Please enter both your admin email and password.");
@@ -48,9 +46,6 @@ if (adminForm) {
 
     try {
       const payload = { email: email, password: password };
-      if (otpCode) {
-        payload.otp_code = otpCode;
-      }
 
       const response = await fetch(ADMIN_API_BASE + "/auth/admin/login", {
         method: "POST",

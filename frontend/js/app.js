@@ -48,6 +48,7 @@ function formatFrameworkLabel(key) {
 
 function formatEmailStatus(status) {
   if (status === "sent") return "Report emailed via Gmail";
+  if (status === "opted_out") return "Skipped (disabled in notification preferences)";
   if (status === "not_configured") return "Email pending (configure EMAIL_ADDRESS & EMAIL_APP_PASSWORD in backend/.env)";
   if (status === "failed") return "Email delivery failed (PDF is still available to download)";
   if (status === "missing_recipient") return "No recipient email found";
@@ -226,8 +227,8 @@ function offerPayerPhone(verify) {
   const profileText = profilePhone || "not set";
   body.innerHTML =
     '<p class="small muted" style="margin:0 0 8px;">The phone number used at checkout differs from your profile.</p>' +
-    '<p class="small" style="margin:0;">Payment number: <strong>' + payerPhone + '</strong><br>' +
-    'Profile number: <strong>' + profileText + '</strong></p>';
+    '<p class="small" style="margin:0;">Payment number: <strong>' + escapeHtml(payerPhone) + '</strong><br>' +
+    'Profile number: <strong>' + escapeHtml(profileText) + '</strong></p>';
 
   return new Promise(function (resolve) {
     function done(saved) {
@@ -696,7 +697,11 @@ function renderRecentRows(tbody, rows) {
       '<td><span class="' + getBadgeClass(r.overall_status) + '">' + escapeHtml(r.overall_status) + "</span></td>" +
       '<td class="coverage">' + r.coverage_percent + "%</td>" +
       '<td><a href="assessment-report.html?id=' + encodeURIComponent(r.id) + '">View &rarr;</a>' +
-      ' &nbsp; <a href="#" data-dl-pdf="' + encodeURIComponent(r.id) + '" data-dl-seq="' + encodeURIComponent(r.assessment_no || r.id) + '" class="pdf-link">PDF &darr;</a></td>' +
+      ' &nbsp; <a href="#" data-dl-pdf="' + encodeURIComponent(r.id) + '" data-dl-seq="' + encodeURIComponent(r.assessment_no || r.id) + '" class="pdf-link">PDF &darr;</a>' +
+      (document.body.getAttribute("data-page") === "assessment-history"
+        ? ' &nbsp; <a href="#" data-del-assessment="' + encodeURIComponent(r.id) + '" data-del-name="' + escapeHtml(r.name) + '" style="color:#c0392b;">Delete</a>'
+        : "") +
+      "</td>" +
       "</tr>";
   }
   tbody.innerHTML = html;
@@ -707,6 +712,19 @@ function renderRecentRows(tbody, rows) {
       const id = this.getAttribute("data-dl-pdf");
       const seq = this.getAttribute("data-dl-seq") || id;
       downloadWithAuth("/assessments/" + id + "/report.pdf", "DRISHTI_Report_" + seq + ".pdf");
+    });
+  });
+
+  tbody.querySelectorAll("[data-del-assessment]").forEach(function (link) {
+    link.addEventListener("click", async function (event) {
+      event.preventDefault();
+      const id = this.getAttribute("data-del-assessment");
+      const name = this.getAttribute("data-del-name") || "this assessment";
+      if (!confirm("Permanently delete '" + name + "' and its findings? This cannot be undone.")) return;
+      const res = await deleteJson("/assessments/" + id);
+      if (res && !res._unauthorized) {
+        loadHistoryPage();
+      }
     });
   });
 }
@@ -1018,6 +1036,17 @@ async function loadAssessmentReportPage() {
     srcBtn.classList.remove("hidden");
     srcBtn.onclick = function () {
       downloadWithAuth("/assessments/" + a.id + "/source-file", a.filename);
+    };
+  }
+  const delBtn = document.getElementById("report-delete-btn");
+  if (delBtn) {
+    delBtn.classList.remove("hidden");
+    delBtn.onclick = async function () {
+      if (!confirm("Permanently delete '" + a.name + "' and its findings? This cannot be undone.")) return;
+      const res = await deleteJson("/assessments/" + a.id);
+      if (res && !res._unauthorized) {
+        window.location.href = "assessment-history.html";
+      }
     };
   }
 
@@ -1390,8 +1419,14 @@ if (consultationForm) {
     return picker.month.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
   }
   function fmtSlotDate(iso) {
+    const todayIso = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     const d = new Date(iso + "T00:00:00");
-    return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", weekday: "short" });
+    const base = d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", weekday: "short" });
+    if (iso === todayIso) return "Today · " + base;
+    const tmrwParts = todayIso.split("-").map(Number);
+    const tmrwIso = new Date(Date.UTC(tmrwParts[0], tmrwParts[1] - 1, tmrwParts[2] + 1)).toISOString().slice(0, 10);
+    if (iso === tmrwIso) return "Tomorrow · " + base;
+    return base;
   }
 
   function clearSlotSelection() {
@@ -1465,7 +1500,9 @@ if (consultationForm) {
 
   async function loadPickerSlots() {
     if (!slotPicker || !picker.advisorId) return;
-    const data = await getJson("/advisors/" + picker.advisorId + "/slots?month=" + pickerMonthKey());
+    const tzEl = document.getElementById("tz");
+    const tz = (tzEl && tzEl.value) || "Asia/Kolkata";
+    const data = await getJson("/advisors/" + picker.advisorId + "/slots?month=" + pickerMonthKey() + "&tz=" + encodeURIComponent(tz));
     picker.slots = (data && data.slots) || [];
     renderSlotPicker();
   }
@@ -1488,7 +1525,7 @@ if (consultationForm) {
     '<div id="resched-modal" class="plan-modal hidden">' +
       '<div class="plan-modal-box" style="max-width:520px;">' +
         "<h2>Reschedule consultation</h2>" +
-        '<p class="small muted" id="resched-modal-sub">Choose a new slot. The first reschedule is free when done 48+ hours before the meeting; later changes may incur a fee.</p>' +
+        '<p class="small muted" id="resched-modal-sub">Choose a new published slot. You get 1 free reschedule at least 48 hours before the meeting; after that, please cancel and book a new slot.</p>' +
         '<div id="resched-slot-picker"></div>' +
         '<div class="button-row" style="margin-top:14px;">' +
           '<button type="button" id="resched-confirm" class="btn btn-primary">Confirm new slot</button>' +
@@ -1647,7 +1684,7 @@ if (consultationForm) {
           parts.push('<a class="btn btn-sm btn-primary" href="' + escapeHtml(c.meeting_link) + '" target="_blank" rel="noopener">Join meeting</a>');
         }
         parts.push('<button type="button" class="btn btn-sm" data-reschedule="' + c.id + '">Reschedule</button>');
-        const cancelLabel = (c.reschedule_count || 0) > 1 ? "Cancel (full refund)" : "Cancel";
+        const cancelLabel = (c.advisor_reschedule_count || 0) > 1 ? "Cancel (full refund)" : "Cancel";
         parts.push('<button type="button" class="btn btn-sm" data-cancel="' + c.id + '">' + cancelLabel + "</button>");
       }
     }
@@ -1806,8 +1843,8 @@ if (consultationForm) {
       const advisorId = parseInt(data.advisor_id, 10);
       const assessmentId = parseInt(data.assessment_id, 10);
 
-      if (picker.slots.length && !data.slot_id) {
-        alert("Please pick an available slot for this advisor.");
+      if (!data.slot_id) {
+        alert("Please pick an available published slot for this advisor.");
         return;
       }
 
@@ -1815,10 +1852,8 @@ if (consultationForm) {
         advisor_id: isNaN(advisorId) ? null : advisorId,
         assessment_id: isNaN(assessmentId) ? null : assessmentId,
         query: data.query,
-        preferred_date: data.preferred_date || null,
         timezone: data.timezone || "Asia/Kolkata",
-        time_slot: data.time_slot || null,
-        slot_id: data.slot_id ? parseInt(data.slot_id, 10) : null
+        slot_id: parseInt(data.slot_id, 10)
       });
     } finally {
       if (submitBtn) submitBtn.disabled = false;
@@ -1845,10 +1880,10 @@ if (consultationForm) {
         const btn = acceptBtn || declineBtn;
         const id = btn.getAttribute(acceptBtn ? "data-resched-accept" : "data-resched-decline");
         const accept = !!acceptBtn;
-        if (!accept && !confirm("Decline the advisor's proposed time? Your consultation stays at the current slot.")) return;
+        if (!accept && !confirm("Decline the advisor's proposed time? Your consultation will be cancelled with a full refund.")) return;
         btn.disabled = true;
         try {
-          const res = await sendJson("/consultations/" + id + "/reschedule/respond", "POST", { accept: accept });
+          const res = await sendJson("/consultations/" + id + "/reschedule-respond", "POST", { accept: accept });
           if (res && !res._unauthorized) {
             alert(res.message || (accept ? "New time accepted." : "Proposal declined."));
             await loadConsultationHistory();
@@ -1962,7 +1997,7 @@ if (profileForm) {
 
     // Restore saved notification preferences (absent keys keep HTML defaults)
     const prefs = prof.notification_prefs || {};
-    ["notify_assessment_completed", "notify_manual_review", "notify_consultations", "notify_announcements"]
+    ["notify_assessment_completed", "notify_consultations"]
       .forEach(function (id) {
         const el = document.getElementById(id);
         if (el && prefs[id] !== undefined) el.checked = !!prefs[id];
@@ -1979,8 +2014,8 @@ if (profileForm) {
     if (details.payment_id && localStorage.getItem("payer_details_dismissed_" + details.payment_id)) return;
 
     const rows = [];
-    if (details.payer_email) rows.push("<div><strong>Payment email:</strong> " + details.payer_email + "</div>");
-    if (details.payer_phone) rows.push("<div><strong>Payment phone:</strong> " + details.payer_phone + "</div>");
+    if (details.payer_email) rows.push("<div><strong>Payment email:</strong> " + escapeHtml(details.payer_email) + "</div>");
+    if (details.payer_phone) rows.push("<div><strong>Payment phone:</strong> " + escapeHtml(details.payer_phone) + "</div>");
     const bodyEl = document.getElementById("payer-details-body");
     if (bodyEl) bodyEl.innerHTML = rows.join("");
 
@@ -2035,7 +2070,7 @@ if (profileForm) {
     phone = phone ? "+91" + phone : "";
     const fullName = (fn + " " + ln).trim();
     const notificationPrefs = {};
-    ["notify_assessment_completed", "notify_manual_review", "notify_consultations", "notify_announcements"]
+    ["notify_assessment_completed", "notify_consultations"]
       .forEach(function (id) {
         const el = document.getElementById(id);
         if (el) notificationPrefs[id] = el.checked;

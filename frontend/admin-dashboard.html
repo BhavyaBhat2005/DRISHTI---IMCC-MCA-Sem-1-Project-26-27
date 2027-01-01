@@ -26,6 +26,7 @@
         <button type="button" class="nav-link active" data-section="overview">Overview</button>
         <button type="button" class="nav-link" data-section="workspaces">Users &amp; Files</button>
         <button type="button" class="nav-link" data-section="cms">Regulatory Database</button>
+        <button type="button" class="nav-link" data-section="support">Support Queries</button>
         <button type="button" class="nav-link" data-section="audit-logs">Audit Logs</button>
       </nav>
 
@@ -236,6 +237,10 @@
                 <input type="text" id="reg-version-label" placeholder="e.g. Rules, 2026" required>
               </div>
               <div>
+                <label>Effective Date (optional)</label>
+                <input type="date" id="reg-effective-date">
+              </div>
+              <div>
                 <label>PDF File</label>
                 <input type="file" id="reg-pdf-file" accept=".pdf" required>
               </div>
@@ -419,6 +424,78 @@
             </div>
           </div>
 
+        </section>
+
+        <!-- Support Queries Section -->
+        <section id="section-support" class="panel-section hidden">
+          <div class="card">
+            <div class="card-top">
+              <div>
+                <h2>Support Queries &amp; Enquiries</h2>
+                <p class="small muted">Review submitted enquiries, update ticket status, and send email replies directly to users.</p>
+              </div>
+              <select id="support-filter-status">
+                <option value="all">All statuses</option>
+                <option value="open">Open</option>
+                <option value="in_progress">In progress</option>
+                <option value="resolved">Resolved</option>
+                <option value="closed">Closed</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>From</th>
+                    <th>Type</th>
+                    <th>Subject &amp; Message</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-support-tbody">
+                  <tr><td colspan="6" class="small muted">Loading support queries...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-lg hidden" id="admin-support-reply-card">
+            <div class="card-top">
+              <div>
+                <h2 id="support-reply-heading">Reply to Support Query</h2>
+                <p class="small muted" id="support-reply-meta"></p>
+              </div>
+              <button type="button" id="support-reply-close-btn" class="btn btn-sm">Close</button>
+            </div>
+            <div id="support-reply-message-box" style="background:#f4f7fb;border:1px solid #d9e0ea;border-radius:8px;padding:12px 14px;margin:12px 0;white-space:pre-line;font-size:13px;"></div>
+            <form id="admin-support-reply-form">
+              <input type="hidden" id="support-ticket-id">
+              <div style="display:grid;grid-template-columns:1fr 2fr;gap:12px;margin-bottom:12px;">
+                <div class="field">
+                  <label for="support-ticket-status">Ticket Status</label>
+                  <select id="support-ticket-status" required>
+                    <option value="open">Open</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="resolved">Resolved</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="support-previous-reply">Last Sent Reply</label>
+                  <input type="text" id="support-previous-reply" readonly placeholder="No reply sent yet">
+                </div>
+              </div>
+              <div class="field" style="margin-bottom:12px;">
+                <label for="support-admin-reply">Reply Message (emailed to sender if provided)</label>
+                <textarea id="support-admin-reply" rows="4" placeholder="Write your response to the user..."></textarea>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button type="submit" id="support-reply-submit-btn" class="btn btn-primary">Save &amp; Send Reply</button>
+              </div>
+            </form>
+          </div>
         </section>
 
         <!-- Audit Logs Section -->

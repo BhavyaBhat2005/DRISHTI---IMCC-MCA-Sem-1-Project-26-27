@@ -17,6 +17,14 @@ const WORKSPACE_BOTTOM_LINKS = [
 const DRISHTI_LOGO_SRC = "assets/drishti_logo.png";
 const DRISHTI_LOGO_ALT = "DRISHTI – Digital Regulatory Intelligence System for Holistic Insights";
 
+function _escLayout(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function buildLogoLink(href) {
   return (
     '<a href="' + href + '" class="logo">' +
@@ -49,7 +57,7 @@ function loadWorkspaceLayout() {
   if (sidebar) {
     sidebar.innerHTML =
       buildLogoLink("index.html") +
-      '<div class="workspace">Workspace<strong>' + workspaceName + "</strong></div>" +
+      '<div class="workspace">Workspace<strong>' + _escLayout(workspaceName) + "</strong></div>" +
       '<nav class="nav">' + buildNavLinks(WORKSPACE_TABS, activePage) + "</nav>" +
       '<div class="sidebar-bottom">' +
         buildNavLinks(WORKSPACE_BOTTOM_LINKS, activePage) +
@@ -70,14 +78,14 @@ function loadWorkspaceLayout() {
   const topbar = document.getElementById("app-topbar");
   if (topbar) {
     topbar.innerHTML =
-      '<div class="crumbs">Workspace / <span>' + crumb + "</span></div>" +
+      '<div class="crumbs">Workspace / <span>' + _escLayout(crumb) + "</span></div>" +
       '<div class="topbar-right">' +
         '<form class="topbar-search" id="topbar-search-form">' +
           '<span class="icon icon-search"></span>' +
           '<input type="text" name="q" placeholder="Search workspace">' +
         "</form>" +
         '<a href="contact.html">Support</a>' +
-        '<a href="profile-settings.html" class="user">' + userName + " &#9662;</a>" +
+        '<a href="profile-settings.html" class="user">' + _escLayout(userName) + " &#9662;</a>" +
       "</div>";
 
     const searchForm = document.getElementById("topbar-search-form");

@@ -115,7 +115,7 @@ document.querySelectorAll(".toggle-password").forEach(function(btn) {
 // FORGOT PASSWORD NAVIGATION
 // ---------------------------------
 
-document.getElementById("forgot-password-link").addEventListener("click", function(event) {
+document.getElementById("forgot-password-link")?.addEventListener("click", function(event) {
     event.preventDefault();
     clearAuthMessage("otp-request-message");
     clearAuthMessage("otp-message");

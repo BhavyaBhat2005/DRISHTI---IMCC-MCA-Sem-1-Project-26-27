@@ -3,6 +3,7 @@ const ADMIN_TOKEN_KEY = "drishti_admin_token";
 let CACHED_USERS = [];
 let CACHED_AUDIT_LOGS = [];
 let CACHED_NORM_DOCS = [];
+let CACHED_TICKETS = [];
 let ACTIVE_CLAUSE_DOC_ID = null;
 let CACHED_CLAUSES = [];
 
@@ -334,6 +335,7 @@ function switchSection(sectionName) {
     overview: ["Admin Dashboard", "Monitor live users, uploaded policy files, and update the regulatory PDF database."],
     workspaces: ["Users & Uploaded Files", "View all registered accounts, user-uploaded PDFs/URLs, and generated compliance reports."],
     cms: ["Regulatory Database", "Add new regulatory PDFs or delete existing documents — updates Neon DB and reports immediately."],
+    support: ["Support Queries", "View submitted support enquiries, update status, and email replies directly to users."],
     "audit-logs": ["Audit Logs", "Chronological trail of regulatory PDF ingestions, deletions, and admin actions."]
   };
 
@@ -350,6 +352,7 @@ function switchSection(sectionName) {
   if (crumb) crumb.textContent = titles[sectionName]?.[0] || "Admin";
   if (titleEl && titles[sectionName]) titleEl.textContent = titles[sectionName][0];
   if (subEl && titles[sectionName]) subEl.textContent = titles[sectionName][1];
+  if (sectionName === "support") loadSupportTickets();
 }
 
 function exportAuditCsv() {
@@ -409,6 +412,8 @@ if (uploadForm) {
     fd.append("document_name", document.getElementById("reg-doc-name").value.trim());
     fd.append("version_label", document.getElementById("reg-version-label").value.trim());
     fd.append("document_type", document.getElementById("reg-doc-type").value);
+    const effDate = (document.getElementById("reg-effective-date")?.value || "").trim();
+    if (effDate) fd.append("effective_date", effDate);
     fd.append("load_as_regulation", document.getElementById("reg-load-normative").checked ? "true" : "false");
     fd.append("activate", document.getElementById("reg-activate-now").checked ? "true" : "false");
 
@@ -438,6 +443,7 @@ document.getElementById("refresh-admin-btn")?.addEventListener("click", function
   loadOverview();
   loadUsersAndFiles();
   loadRegulatoryDocs();
+  loadSupportTickets();
   loadAuditLogs();
   showBanner("Live data refreshed from Neon PostgreSQL.");
 });
@@ -455,7 +461,109 @@ document.getElementById("admin-logout-btn")?.addEventListener("click", function 
 loadOverview();
 loadUsersAndFiles();
 loadRegulatoryDocs();
+loadSupportTickets();
 loadAuditLogs();
+
+document.getElementById("support-filter-status")?.addEventListener("change", renderSupportTickets);
+
+async function loadSupportTickets() {
+  const data = await getJson("/admin/support-tickets", ADMIN_TOKEN_KEY);
+  if (!data || handleUnauthorized(data)) return;
+  CACHED_TICKETS = data.tickets || [];
+  renderSupportTickets();
+}
+
+function renderSupportTickets() {
+  const tbody = document.getElementById("admin-support-tbody");
+  if (!tbody) return;
+  const filter = document.getElementById("support-filter-status")?.value || "all";
+  const rows = CACHED_TICKETS.filter(function (t) {
+    return filter === "all" || t.status === filter;
+  });
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="small muted">No support queries found.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(function (t) {
+    const dt = t.created_at ? new Date(t.created_at).toLocaleString("en-IN") : "";
+    const msgPreview = String(t.description || "").slice(0, 120);
+    return (
+      "<tr>" +
+        "<td><strong>#" + t.id + "</strong><br><span class='small muted'>" + esc(dt) + "</span></td>" +
+        "<td><strong>" + esc(t.name) + "</strong>" +
+          (t.email ? '<br><span class="small muted">' + esc(t.email) + "</span>" : "") +
+          (t.organisation ? '<br><span class="small muted">' + esc(t.organisation) + "</span>" : "") +
+        "</td>" +
+        '<td><span class="badge">' + esc((t.enquiry_type || "support").replace(/_/g, " ")) + "</span></td>" +
+        "<td><strong>" + esc(t.subject) + '</strong><br><span class="small muted">' + esc(msgPreview) + (String(t.description || "").length > 120 ? "…" : "") + "</span>" +
+          (t.admin_reply ? '<br><span class="small" style="color:#1e7a4f;">Replied' + (t.replied_at ? " (" + esc(new Date(t.replied_at).toLocaleDateString("en-IN")) + ")" : "") + "</span>" : "") +
+        "</td>" +
+        '<td><span class="badge">' + esc(String(t.status || "open").replace(/_/g, " ").toUpperCase()) + "</span></td>" +
+        '<td><button type="button" class="btn btn-sm" data-reply-ticket="' + t.id + '">View / Reply</button></td>' +
+      "</tr>"
+    );
+  }).join("");
+
+  tbody.querySelectorAll("[data-reply-ticket]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const id = Number(this.getAttribute("data-reply-ticket"));
+      const t = CACHED_TICKETS.find(function (item) { return Number(item.id) === id; });
+      if (!t) return;
+      openSupportReplyCard(t);
+    });
+  });
+}
+
+function openSupportReplyCard(t) {
+  const card = document.getElementById("admin-support-reply-card");
+  if (!card) return;
+  document.getElementById("support-ticket-id").value = t.id;
+  document.getElementById("support-reply-heading").textContent = "Query #" + t.id + ": " + (t.subject || "");
+  document.getElementById("support-reply-meta").textContent =
+    (t.name || "") +
+    (t.email ? " (" + t.email + ")" : "") +
+    (t.organisation ? " · " + t.organisation : "") +
+    " · " + (t.enquiry_type || "support");
+  document.getElementById("support-reply-message-box").textContent = t.description || "(No message body)";
+  document.getElementById("support-ticket-status").value = t.status || "open";
+  document.getElementById("support-previous-reply").value = t.admin_reply || "";
+  document.getElementById("support-admin-reply").value = "";
+  card.classList.remove("hidden");
+  card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+document.getElementById("support-reply-close-btn")?.addEventListener("click", function () {
+  document.getElementById("admin-support-reply-card")?.classList.add("hidden");
+});
+
+document.getElementById("admin-support-reply-form")?.addEventListener("submit", async function (event) {
+  event.preventDefault();
+  const id = document.getElementById("support-ticket-id").value;
+  if (!id) return;
+  const status = document.getElementById("support-ticket-status").value;
+  const replyText = document.getElementById("support-admin-reply").value.trim();
+
+  const btn = document.getElementById("support-reply-submit-btn");
+  const oldText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Saving...";
+  try {
+    const res = await sendJson(
+      "/admin/support-tickets/" + id,
+      "PATCH",
+      { status: status, admin_reply: replyText || null },
+      ADMIN_TOKEN_KEY
+    );
+    if (res && !handleUnauthorized(res)) {
+      showBanner(res.message);
+      document.getElementById("admin-support-reply-card").classList.add("hidden");
+      await loadSupportTickets();
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldText;
+  }
+});
 
 async function loadAiInsights() {
   const data = await getJson("/admin/ai-insights", ADMIN_TOKEN_KEY);

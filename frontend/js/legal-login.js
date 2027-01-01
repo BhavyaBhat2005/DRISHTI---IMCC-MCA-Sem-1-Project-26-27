@@ -4,7 +4,6 @@ const LEGAL_DASHBOARD_URL = "legal-dashboard.html";
 const legalLoginForm = document.getElementById("legal-login-form");
 const emailInput = document.getElementById("legal-email");
 const passwordInput = document.getElementById("legal-password");
-const barIdInput = document.getElementById("legal-bar-id");
 const rememberInput = document.getElementById("legal-remember");
 const submitBtn = document.getElementById("legal-login-btn");
 const alertBox = document.getElementById("legal-alert");
@@ -37,7 +36,6 @@ if (legalLoginForm) {
 
     const email = emailInput.value.trim();
     const password = passwordInput.value;
-    const barId = barIdInput.value.trim();
 
     if (!email || !password) {
       showLegalError("Please enter your counsel email and password.");
@@ -50,9 +48,6 @@ if (legalLoginForm) {
 
     try {
       const payload = { email: email, password: password };
-      if (barId) {
-        payload.bar_id = barId;
-      }
 
       const response = await fetch(LEGAL_API_BASE + "/auth/legal/login", {
         method: "POST",
