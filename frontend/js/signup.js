@@ -4,23 +4,37 @@ const SIGNUP_API = (typeof API_URL !== "undefined") ? API_URL : "http://127.0.0.
 // PASSWORD VALIDATION
 // ---------------------------------
 
+// Title-case helper matching the backend _smart_title normaliser:
+// "arushi nikam", "ARUSHI NIKAM", "arushi Nikam" all become "Arushi Nikam",
+// while mixed-case names like "McDonald" are preserved.
+function smartTitleCase(value) {
+    return (value || "").split(/\s+/).filter(Boolean).map(function (w) {
+        if (w === w.toUpperCase() || w === w.toLowerCase()) {
+            return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+        }
+        return w;
+    }).join(" ");
+}
+
 const fullNameInput = document.getElementById("full-name");
-if (fullNameInput) {
-    fullNameInput.addEventListener("input", function() {
+const organisationInput = document.getElementById("organisation");
+[fullNameInput, organisationInput].forEach(function (input) {
+    if (!input) return;
+    input.addEventListener("blur", function () {
         const start = this.selectionStart;
         const end = this.selectionEnd;
-        this.value = this.value.toUpperCase();
+        this.value = smartTitleCase(this.value);
         if (start !== null && end !== null) {
             this.setSelectionRange(start, end);
         }
     });
-}
+});
 
 const passwordInput = document.getElementById("signup-password");
 
 function passwordRules(password) {
     return {
-        length: password.length >= 8,
+        length: password.length >= 8 && password.length <= 12,
         uppercase: /[A-Z]/.test(password),
         lowercase: /[a-z]/.test(password),
         number: /[0-9]/.test(password),
@@ -61,7 +75,7 @@ passwordInput.addEventListener("input", function() {
     updateStrengthMeter(passwordInput.value, rules);
 
     const checks = [
-        ["length-check", rules.length, "8+ characters"],
+        ["length-check", rules.length, "8–12 characters"],
         ["uppercase-check", rules.uppercase, "Uppercase A–Z"],
         ["lowercase-check", rules.lowercase, "Lowercase a–z"],
         ["number-check", rules.number, "Number 0–9"],
@@ -89,8 +103,8 @@ document.getElementById("signup").addEventListener("submit", async function(even
     const messageEl = document.getElementById("signup-message");
 
     // Get values from signup form
-    const full_name = document.getElementById("full-name").value.trim().toUpperCase();
-    const organisation = document.getElementById("organisation").value.trim();
+    const full_name = smartTitleCase(document.getElementById("full-name").value.trim());
+    const organisation = smartTitleCase(document.getElementById("organisation").value.trim());
     const industry = document.getElementById("industry").value;
     const email = document.getElementById("signup-email").value.trim();
     const password = document.getElementById("signup-password").value;

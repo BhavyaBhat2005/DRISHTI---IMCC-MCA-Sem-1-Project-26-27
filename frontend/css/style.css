@@ -15,11 +15,11 @@ body {
 /* Navigation Bar */
 .navbar {
     background-color: white;
-    height: 88px;
-    padding: 0 5.5%;
+    padding: 14px 6vw;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    border-bottom: 1px solid #e6ebf2;
 }
 
 .logo {
@@ -29,7 +29,7 @@ body {
 
 .logo-img {
     display: block;
-    height: 50px;
+    height: 52px;
     width: auto;
     max-width: 240px;
     object-fit: contain;
@@ -48,8 +48,9 @@ body {
 
 .nav-links a {
     text-decoration: none;
-    color: #555f6b;
-    font-size: 14px;
+    color: #5b6b82;
+    font-weight: 500;
+    font-size: 13px;
 }
 
 .nav-links a:hover {
@@ -440,13 +441,15 @@ form .terms label {
 /* Footer */
 footer {
     background-color: white;
-    min-height: 75px;
-    padding: 25px 5.5%;
+    padding: 28px 6vw;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    color: #858b94;
+    flex-wrap: wrap;
+    gap: 12px;
+    color: #8a93a3;
     font-size: 12px;
+    border-top: 1px solid #e6ebf2;
 }
 
 footer div {
@@ -489,14 +492,14 @@ footer a {
 
     .navbar {
         height: auto;
-        padding: 20px;
+        padding: 14px 6vw;
         flex-direction: column;
         gap: 15px;
     }
 
     .logo-img {
-        height: 42px;
-        max-width: 195px;
+        height: 44px;
+        max-width: 200px;
     }
 
     .nav-links {

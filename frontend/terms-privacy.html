@@ -8,8 +8,12 @@
 </head>
 <body>
 
+  <!-- Header (loaded from js/layout.js) -->
+  <header class="site-header" id="site-header"></header>
+
   <section class="page-wrap">
     <div class="container">
+      <p class="small" style="margin-bottom:16px;"><a href="index.html">&larr; Back to home</a></p>
       <div class="eyebrow">Transparency &amp; trust</div>
       <h1 class="page-title page-title-sm">Terms &amp; Privacy</h1>
       <p class="lead">Understand how DRISHTI works, your responsibilities and how your information is handled.</p>
@@ -22,7 +26,7 @@
           <p>Effective 01 December 2026<br>Version 1.0</p>
           <p>These pages are illustrative policy content for this product prototype, not final legal terms.</p>
           <p><b class="text-navy">Questions about privacy?</b></p>
-          <p><a href="mailto:privacy@drishti.example">privacy@drishti.example</a></p>
+          <p><a href="mailto:privacy.drishti@gmail.com">privacy.drishti@gmail.com</a></p>
           <a href="contact.html" class="small">Contact support &rarr;</a>
         </aside>
 
@@ -52,7 +56,7 @@
             <h3>6. Suspension, cancellation &amp; liability</h3>
             <p>Access may be restricted for security, misuse or non-payment under the applicable service agreement. Cancellation, refunds, liability limits and dispute procedures are governed by your agreed subscription and mandatory applicable law.</p>
             <h3>7. Changes &amp; contact</h3>
-            <p>Material changes will be communicated through the platform or your account email. Review the effective date before continued use. For questions about these terms, contact support@drishti.example.</p>
+            <p>Material changes will be communicated through the platform or your account email. Review the effective date before continued use. For questions about these terms, contact admin.drishti@gmail.com.</p>
           </div>
 
           <div class="tab-panel panel-privacy">
@@ -69,12 +73,27 @@
             <h3>5. Security</h3>
             <p>Data is encrypted in transit and at rest, and access is limited to authorised workspace members.</p>
             <h3>6. Your rights &amp; contact</h3>
-            <p>You may request access, correction or deletion of your information. Contact privacy@drishti.example and we will respond within a reasonable time.</p>
+            <p>You may request access, correction or deletion of your information. Contact privacy.drishti@gmail.com and we will respond within a reasonable time.</p>
           </div>
         </section>
       </div>
     </div>
   </section>
+
+  <!-- Footer (loaded from js/layout.js) -->
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <!-- When this page is embedded in the signup terms modal (iframe), hide the site chrome -->
+  <script>
+    if (window.self !== window.top) {
+      var _h = document.getElementById("site-header");
+      var _f = document.getElementById("site-footer");
+      if (_h) _h.style.display = "none";
+      if (_f) _f.style.display = "none";
+      var _b = document.querySelector(".page-wrap p.small");
+      if (_b) _b.style.display = "none";
+    }
+  </script>
 
   <!-- Scripts -->
   <script src="js/layout.js"></script>

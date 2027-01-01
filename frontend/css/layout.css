@@ -207,7 +207,9 @@
   border-top: 1px solid var(--border);
 }
 .site-footer .logo { padding: 0; }
-.site-footer nav a { margin-left: 24px; font-weight: 500; }
+.site-footer > div { display: flex; gap: 25px; }
+.site-footer > div a { color: #536b82; font-weight: 500; text-decoration: none; }
+.site-footer > div a:hover { color: var(--navy); }
 .footer-brand { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .footer-copy { width: 100%; }
 

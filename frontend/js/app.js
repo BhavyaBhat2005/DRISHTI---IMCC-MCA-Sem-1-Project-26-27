@@ -5,6 +5,10 @@ if (document.getElementById("app-sidebar")) {
 if (document.getElementById("site-header")) {
   loadPublicLayout();
 }
+// Footer appears on every page that has the placeholder element
+if (document.getElementById("site-footer")) {
+  loadSiteFooter();
+}
 
 function getFormValues(form) {
   const formData = new FormData(form);
@@ -1321,9 +1325,34 @@ if (profileForm) {
 // Contact page
 const contactForm = document.getElementById("contact-form");
 if (contactForm) {
-  contactForm.addEventListener("submit", function (event) {
+  contactForm.addEventListener("submit", async function (event) {
     event.preventDefault();
-    alert("Enquiry submitted!");
+    const submitBtn = contactForm.querySelector('button[type="submit"]');
+    const fd = new FormData(contactForm);
+    const payload = {
+      full_name: (fd.get("full_name") || "").toString().trim(),
+      email: (fd.get("email") || "").toString().trim(),
+      organisation: (fd.get("organisation") || "").toString().trim(),
+      enquiry_type: (fd.get("enquiry_type") || "support").toString(),
+      subject: (fd.get("subject") || "").toString().trim(),
+      message: (fd.get("message") || "").toString().trim()
+    };
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Sending...";
+    try {
+      const res = await sendJson("/support-tickets", "POST", payload);
+      if (res && res.ticket_id !== undefined) {
+        contactForm.reset();
+        alert("Enquiry submitted! Our team will get back to you within 2 business days.");
+      } else {
+        alert((res && res.detail) ? formatApiDetail(res.detail) : "Could not submit your enquiry. Please try again.");
+      }
+    } catch (err) {
+      alert("Could not reach the server. Please try again later.");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Send enquiry →";
+    }
   });
 }
 

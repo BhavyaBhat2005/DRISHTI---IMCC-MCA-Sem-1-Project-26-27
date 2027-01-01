@@ -48,7 +48,7 @@ function loadWorkspaceLayout() {
   const sidebar = document.getElementById("app-sidebar");
   if (sidebar) {
     sidebar.innerHTML =
-      buildLogoLink("home.html") +
+      buildLogoLink("index.html") +
       '<div class="workspace">Workspace<strong>' + workspaceName + "</strong></div>" +
       '<nav class="nav">' + buildNavLinks(WORKSPACE_TABS, activePage) + "</nav>" +
       '<div class="sidebar-bottom">' +
@@ -95,6 +95,18 @@ function loadWorkspaceLayout() {
   }
 }
 
+// Shared footer used on every page (same as the signup/home page footer)
+function loadSiteFooter() {
+  const footer = document.getElementById("site-footer");
+  if (!footer) return;
+  footer.innerHTML =
+    "<p>&copy; 2026 DRISHTI &middot; Designed for responsible assessment</p>" +
+    "<div>" +
+      '<a href="terms-privacy.html">Terms &amp; Privacy</a>' +
+      '<a href="contact.html">Contact support</a>' +
+    "</div>";
+}
+
 // Fill header and footer for public pages
 function loadPublicLayout() {
   const header = document.getElementById("site-header");
@@ -110,19 +122,5 @@ function loadPublicLayout() {
       "</nav>";
   }
 
-  const footer = document.getElementById("site-footer");
-  if (footer) {
-    footer.innerHTML =
-      '<div class="footer-brand">' +
-        buildLogoLink("index.html") +
-        "<span>AI assistance. Human judgement.</span>" +
-      "</div>" +
-      "<nav>" +
-        '<a href="index.html">Home</a>' +
-        '<a href="about.html">About</a>' +
-        '<a href="contact.html">Contact</a>' +
-        '<a href="terms-privacy.html">Terms &amp; Privacy</a>' +
-      "</nav>" +
-      '<p class="footer-copy">&copy; 2026 DRISHTI. All rights reserved. &middot; Concept interface with illustrative content.</p>';
-  }
+  loadSiteFooter();
 }
