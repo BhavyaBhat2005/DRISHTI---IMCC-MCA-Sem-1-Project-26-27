@@ -277,6 +277,17 @@ document.getElementById("otp-resend").addEventListener("click", async function(e
 const newPwInput = document.getElementById("new-password");
 const confirmPwInput = document.getElementById("confirm-password");
 const matchHint = document.getElementById("reset-match-hint");
+const resetLengthHint = document.getElementById("reset-length-hint");
+
+function updateResetLengthHint() {
+    if (!resetLengthHint || !newPwInput) return;
+    if (newPwInput.value.length >= 12) {
+        resetLengthHint.style.display = "block";
+    } else {
+        resetLengthHint.textContent = "Maximum 12 characters reached.";
+        resetLengthHint.style.display = "none";
+    }
+}
 
 function updateMatchHint() {
     if (!matchHint) return;
@@ -297,8 +308,19 @@ function updateMatchHint() {
 }
 
 if (newPwInput && confirmPwInput) {
-    newPwInput.addEventListener("input", updateMatchHint);
+    newPwInput.addEventListener("input", function () {
+        updateMatchHint();
+        updateResetLengthHint();
+    });
     confirmPwInput.addEventListener("input", updateMatchHint);
+    newPwInput.addEventListener("paste", function () {
+        setTimeout(function () {
+            if (newPwInput.value.length >= 12 && resetLengthHint) {
+                resetLengthHint.textContent = "Password cannot be more than 12 characters — extra characters were not pasted.";
+                resetLengthHint.style.display = "block";
+            }
+        }, 0);
+    });
 }
 
 document.getElementById("reset-form").addEventListener("submit", async function(event) {

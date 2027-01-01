@@ -17,18 +17,37 @@ function smartTitleCase(value) {
 }
 
 const fullNameInput = document.getElementById("full-name");
-const organisationInput = document.getElementById("organisation");
-[fullNameInput, organisationInput].forEach(function (input) {
+
+// Live-correct name casing while typing ("arushi nikam" -> "Arushi Nikam").
+// Trailing/leading spaces are preserved so typing a space between names works.
+function applyNameCaseLive(input) {
     if (!input) return;
-    input.addEventListener("blur", function () {
-        const start = this.selectionStart;
-        const end = this.selectionEnd;
-        this.value = smartTitleCase(this.value);
+    const raw = input.value;
+    const lead = (raw.match(/^\s*/) || [""])[0];
+    const trail = (raw.match(/\s*$/) || [""])[0];
+    const core = raw.trim();
+    if (!core) return;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const next = lead + smartTitleCase(core) + trail;
+    if (next !== raw) {
+        input.value = next;
         if (start !== null && end !== null) {
-            this.setSelectionRange(start, end);
+            input.setSelectionRange(
+                Math.min(start, next.length),
+                Math.min(end, next.length)
+            );
         }
+    }
+}
+
+if (fullNameInput) {
+    ["input", "blur"].forEach(function (evt) {
+        fullNameInput.addEventListener(evt, function () {
+            applyNameCaseLive(this);
+        });
     });
-});
+}
 
 const passwordInput = document.getElementById("signup-password");
 
@@ -69,8 +88,21 @@ function updateStrengthMeter(password, rules) {
     strengthLabel.textContent = label;
 }
 
+const lengthHint = document.getElementById("signup-length-hint");
+
+function updateLengthHint() {
+    if (!lengthHint) return;
+    if (passwordInput.value.length >= 12) {
+        lengthHint.style.display = "block";
+    } else {
+        lengthHint.textContent = "Maximum 12 characters reached.";
+        lengthHint.style.display = "none";
+    }
+}
+
 passwordInput.addEventListener("input", function() {
 
+    updateLengthHint();
     const rules = passwordRules(passwordInput.value);
     updateStrengthMeter(passwordInput.value, rules);
 
@@ -91,6 +123,16 @@ passwordInput.addEventListener("input", function() {
 
 });
 
+// Warn when a paste is truncated by the 12-character limit
+passwordInput.addEventListener("paste", function() {
+    setTimeout(function () {
+        if (passwordInput.value.length >= 12 && lengthHint) {
+            lengthHint.textContent = "Password cannot be more than 12 characters — extra characters were not pasted.";
+            lengthHint.style.display = "block";
+        }
+    }, 0);
+});
+
 
 // ---------------------------------
 // SIGNUP FORM SUBMISSION
@@ -104,7 +146,7 @@ document.getElementById("signup").addEventListener("submit", async function(even
 
     // Get values from signup form
     const full_name = smartTitleCase(document.getElementById("full-name").value.trim());
-    const organisation = smartTitleCase(document.getElementById("organisation").value.trim());
+    const organisation = document.getElementById("organisation").value.trim();
     const industry = document.getElementById("industry").value;
     const email = document.getElementById("signup-email").value.trim();
     const password = document.getElementById("signup-password").value;
