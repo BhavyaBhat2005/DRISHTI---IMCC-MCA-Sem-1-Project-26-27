@@ -169,6 +169,11 @@ input[type="text"] {
   background: var(--white);
 }
 
+/* Override for password fields inside wrapper */
+.password-wrapper input {
+  margin-bottom: 0;
+}
+
 input:focus {
   outline: 2px solid var(--tint);
   border-color: var(--blue);
@@ -263,4 +268,41 @@ input:focus {
   .login-card h1 {
     font-size: 22px;
   }
+}
+
+/* Password visibility eye toggle - exact copy from style.css */
+.password-wrapper {
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.password-wrapper input {
+  margin-bottom: 0 !important;
+  padding-right: 42px;
+}
+
+.toggle-password {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  padding: 4px;
+  cursor: pointer;
+  color: #707b87;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.toggle-password:hover {
+  color: #172f4c;
+}
+
+.toggle-password svg {
+  width: 18px;
+  height: 18px;
+  display: block;
 }

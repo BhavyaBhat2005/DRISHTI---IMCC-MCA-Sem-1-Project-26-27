@@ -101,14 +101,14 @@ const PLAN_MODAL_HTML =
   '<div id="plan-modal" class="plan-modal hidden">' +
     '<div class="plan-modal-box">' +
       "<h2>Choose a plan to continue</h2>" +
-      '<p class="small muted">Credits work for compliance reports and AI usage. Legal consultations are included for paid plans.</p>' +
+      '<p class="small muted">Credits work for compliance reports and AI usage. Legal consultations are included for paid plans (free consults from your allowance).</p>' +
       '<p class="small muted">Checkout is prefilled with your profile name, email and phone — you can edit them in the payment window if needed.</p>' +
-      '<p class="small muted">Plans renew manually every 30 days — we will email you before expiry. All sales are final; no refunds.</p>' +
+      '<p class="small muted">Plans renew manually every 30 days — we will email you before expiry. Subscription payments are non-refundable; consultations follow the cancellation &amp; refund policy in our <a href="terms-privacy.html" target="_blank" rel="noopener">Terms</a>.</p>' +
       '<div class="plan-options">' +
         '<button type="button" class="plan-option" data-plan="premium">' +
           "<strong>Premium</strong>" +
           '<span class="plan-price">₹2,999 / month</span>' +
-          "<small>25 credits &middot; 1 free legal consultation &middot; Extra consults from ₹1,000</small>" +
+          "<small>25 credits &middot; 1 free legal consultation &middot; Extra consults at advisor fee</small>" +
         "</button>" +
         '<button type="button" class="plan-option" data-plan="institution">' +
           "<strong>Institution</strong>" +
@@ -116,6 +116,7 @@ const PLAN_MODAL_HTML =
           "<small>50 credits &middot; 2 free legal consultations &middot; Best for teams</small>" +
         "</button>" +
       "</div>" +
+      '<p class="small muted mt-md">Non-subscribers can also book consultations — you will pay the advisor\'s fee directly based on their experience (₹1,599–₹4,599 per session).</p>' +
       '<div class="button-row"><button type="button" id="plan-modal-close" class="btn">Cancel</button></div>' +
     "</div>" +
   "</div>";
@@ -251,21 +252,17 @@ function offerPayerPhone(verify) {
   });
 }
 
-// Razorpay checkout for a chosen plan. Resolves true when credits are added.
-async function subscribeWithPlan(plan) {
-  const order = await sendJson("/payments/create-order", "POST", { plan: plan });
-  if (!order) return false;
-
-  await loadRazorpayScript();
-
+// Opens the Razorpay checkout for any order (subscription or consultation).
+// Resolves with the /payments/verify response on success, null on failure/dismiss.
+function openRazorpayCheckout(opts) {
   return new Promise(function (resolve) {
     const rzp = new window.Razorpay({
-      key: order.key_id,
-      amount: order.amount,
-      currency: order.currency,
-      order_id: order.order_id,
+      key: opts.key_id,
+      amount: opts.amount,
+      currency: opts.currency,
+      order_id: opts.order_id,
       name: "DRISHTI",
-      description: plan === "institution" ? "Institution plan — 50 credits/month" : "Premium plan — 25 credits/month",
+      description: opts.description || "DRISHTI payment",
       prefill: {
         email: getUserItem("email") || "",
         name: getUserItem("full_name") || "",
@@ -278,26 +275,44 @@ async function subscribeWithPlan(plan) {
           razorpay_payment_id: response.razorpay_payment_id,
           razorpay_signature: response.razorpay_signature
         });
-        if (verify && verify.payment_id) {
-          showPaymentReceipt(verify.payment_id);
-          await offerPayerPhone(verify);
-          resolve(true);
-        } else {
-          resolve(false);
-        }
+        resolve(verify && verify.payment_id ? verify : null);
       }
     });
-    rzp.on("payment.failed", function () {
+    rzp.on("payment.failed", function (failedResponse) {
       // Let the backend email the user about the failed attempt (webhook does
       // the same server-side when configured — this covers localhost/dev).
-      sendJson("/payments/report-failure", "POST", { order_id: order.order_id });
-      const err = response && response.error;
+      sendJson("/payments/report-failure", "POST", { order_id: opts.order_id });
+      const err = failedResponse && failedResponse.error;
       const reason = err && (err.description || err.reason);
       showPaymentFailedModal(reason || "");
-      resolve(false);
+      resolve(null);
     });
+    rzp.on("dismiss", function () { resolve(null); });
     rzp.open();
   });
+}
+
+// Razorpay checkout for a chosen plan. Resolves true when credits are added.
+async function subscribeWithPlan(plan) {
+  const order = await sendJson("/payments/create-order", "POST", { plan: plan });
+  if (!order) return false;
+
+  await loadRazorpayScript();
+
+  const verify = await openRazorpayCheckout({
+    key_id: order.key_id,
+    order_id: order.order_id,
+    amount: order.amount,
+    currency: order.currency,
+    description: plan === "institution" ? "Institution plan — 50 credits/month" : "Premium plan — 25 credits/month"
+  });
+
+  if (verify && verify.payment_id) {
+    showPaymentReceipt(verify.payment_id);
+    await offerPayerPhone(verify);
+    return true;
+  }
+  return false;
 }
 
 // Full flow: plan picker -> Razorpay checkout -> verify.
@@ -1352,16 +1367,242 @@ if (aiChatForm) {
   });
 }
 
-// Legal Consultation page: advisor card selection and request form
+// Legal Consultation page: advisor card selection, request form, history
 const consultationForm = document.getElementById("consultation-form");
 if (consultationForm) {
   const advisorSelect = document.getElementById("adv");
   const assessmentSelect = document.getElementById("rel");
   const advisorGrid = document.getElementById("advisor-cards-grid");
   const historyList = document.getElementById("consultation-history-list");
+  const latestReportBtn = document.getElementById("latest-legal-report-btn");
+  const slotPicker = document.getElementById("slot-picker");
+  const slotIdInput = document.getElementById("slot-id-input");
+  const prefDateInput = document.getElementById("pref-date-input");
+  const slotLabelInput = document.getElementById("slot-label-input");
+
+  // ---- Slot picker state ----
+  const picker = { advisorId: null, month: new Date(), date: null, slots: [] };
+
+  function pickerMonthKey() {
+    return picker.month.getFullYear() + "-" + String(picker.month.getMonth() + 1).padStart(2, "0");
+  }
+  function pickerMonthLabel() {
+    return picker.month.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  }
+  function fmtSlotDate(iso) {
+    const d = new Date(iso + "T00:00:00");
+    return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", weekday: "short" });
+  }
+
+  function clearSlotSelection() {
+    picker.date = null;
+    if (slotIdInput) slotIdInput.value = "";
+    if (prefDateInput) prefDateInput.value = "";
+    if (slotLabelInput) slotLabelInput.value = "";
+  }
+
+  function renderSlotPicker() {
+    if (!slotPicker) return;
+    if (!picker.advisorId) {
+      slotPicker.innerHTML = '<p class="small muted">Select an advisor to see published availability.</p>';
+      return;
+    }
+    const dates = {};
+    picker.slots.forEach(function (s) { (dates[s.date] = dates[s.date] || []).push(s); });
+    const dateList = Object.keys(dates).sort();
+
+    let html =
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+        '<button type="button" class="btn btn-sm" data-slot-nav="-1">&larr;</button>' +
+        "<strong>" + escapeHtml(pickerMonthLabel()) + "</strong>" +
+        '<button type="button" class="btn btn-sm" data-slot-nav="1">&rarr;</button>' +
+      "</div>";
+
+    if (!dateList.length) {
+      html += '<p class="small muted">No published slots this month. Try another month.</p>';
+    } else {
+      if (!picker.date || !dates[picker.date]) picker.date = dateList[0];
+      html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' +
+        dateList.map(function (d) {
+          const active = d === picker.date;
+          return '<button type="button" class="btn btn-sm" data-slot-date="' + d + '" style="' +
+            (active ? "background:#162d4c;color:#fff;border-color:#162d4c;" : "") + '">' +
+            escapeHtml(fmtSlotDate(d)) + "</button>";
+        }).join("") + "</div>";
+      html += '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
+        (dates[picker.date] || []).map(function (s) {
+          const sel = slotIdInput && String(slotIdInput.value) === String(s.id);
+          return '<button type="button" class="btn btn-sm" data-slot-id="' + s.id + '" data-slot-date="' + s.date +
+            '" data-slot-label="' + escapeHtml(s.label) + '" style="' +
+            (sel ? "background:#1e7a4f;color:#fff;border-color:#1e7a4f;" : "") + '">' +
+            escapeHtml(s.label) + "</button>";
+        }).join("") + "</div>";
+    }
+    slotPicker.innerHTML = html;
+
+    slotPicker.querySelectorAll("[data-slot-nav]").forEach(function (b) {
+      b.onclick = function () {
+        picker.month = new Date(picker.month.getFullYear(), picker.month.getMonth() + parseInt(b.getAttribute("data-slot-nav"), 10), 1);
+        clearSlotSelection();
+        loadPickerSlots();
+      };
+    });
+    slotPicker.querySelectorAll("[data-slot-date]").forEach(function (b) {
+      b.onclick = function () {
+        picker.date = b.getAttribute("data-slot-date");
+        renderSlotPicker();
+      };
+    });
+    slotPicker.querySelectorAll("[data-slot-id]").forEach(function (b) {
+      b.onclick = function () {
+        if (slotIdInput) slotIdInput.value = b.getAttribute("data-slot-id");
+        if (prefDateInput) prefDateInput.value = b.getAttribute("data-slot-date");
+        if (slotLabelInput) slotLabelInput.value = b.getAttribute("data-slot-label");
+        renderSlotPicker();
+      };
+    });
+  }
+
+  async function loadPickerSlots() {
+    if (!slotPicker || !picker.advisorId) return;
+    const data = await getJson("/advisors/" + picker.advisorId + "/slots?month=" + pickerMonthKey());
+    picker.slots = (data && data.slots) || [];
+    renderSlotPicker();
+  }
+
+  function onAdvisorChanged(advisorId) {
+    picker.advisorId = advisorId ? String(advisorId) : null;
+    picker.month = new Date();
+    picker.date = null;
+    clearSlotSelection();
+    if (!picker.advisorId) {
+      renderSlotPicker();
+      return;
+    }
+    slotPicker.innerHTML = '<p class="small muted">Loading availability...</p>';
+    loadPickerSlots();
+  }
+
+  // Reschedule modal: pick a new slot for an existing consultation.
+  const RESCHED_MODAL_HTML =
+    '<div id="resched-modal" class="plan-modal hidden">' +
+      '<div class="plan-modal-box" style="max-width:520px;">' +
+        "<h2>Reschedule consultation</h2>" +
+        '<p class="small muted" id="resched-modal-sub">Choose a new slot. The first reschedule is free when done 48+ hours before the meeting; later changes may incur a fee.</p>' +
+        '<div id="resched-slot-picker"></div>' +
+        '<div class="button-row" style="margin-top:14px;">' +
+          '<button type="button" id="resched-confirm" class="btn btn-primary">Confirm new slot</button>' +
+          '<button type="button" id="resched-cancel" class="btn">Cancel</button>' +
+        "</div>" +
+      "</div>" +
+    "</div>";
+
+  function ensureReschedModal() {
+    let modal = document.getElementById("resched-modal");
+    if (!modal) {
+      document.body.insertAdjacentHTML("beforeend", RESCHED_MODAL_HTML);
+      modal = document.getElementById("resched-modal");
+    }
+    return modal;
+  }
+
+  // Returns {slot_id, date, label} or null.
+  function pickRescheduleSlot(consult) {
+    const modal = ensureReschedModal();
+    const pickerEl = document.getElementById("resched-slot-picker");
+    const sub = document.getElementById("resched-modal-sub");
+    const state = { advisorId: consult.advisor_id, month: new Date(), date: null, slots: [], chosen: null };
+
+    function monthKey() { return state.month.getFullYear() + "-" + String(state.month.getMonth() + 1).padStart(2, "0"); }
+    function monthLabel() { return state.month.toLocaleDateString("en-IN", { month: "long", year: "numeric" }); }
+
+    function render() {
+      const dates = {};
+      state.slots.forEach(function (s) { (dates[s.date] = dates[s.date] || []).push(s); });
+      const dateList = Object.keys(dates).sort();
+      let html =
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+          '<button type="button" class="btn btn-sm" data-nav="-1">&larr;</button>' +
+          "<strong>" + escapeHtml(monthLabel()) + "</strong>" +
+          '<button type="button" class="btn btn-sm" data-nav="1">&rarr;</button>' +
+        "</div>";
+      if (!dateList.length) {
+        html += '<p class="small muted">No available slots this month.</p>';
+      } else {
+        if (!state.date || !dates[state.date]) state.date = dateList[0];
+        html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' +
+          dateList.map(function (d) {
+            return '<button type="button" class="btn btn-sm" data-date="' + d + '">' + escapeHtml(fmtSlotDate(d)) + "</button>";
+          }).join("") + "</div>";
+        html += '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
+          (dates[state.date] || []).map(function (s) {
+            const sel = state.chosen && state.chosen.id === s.id;
+            return '<button type="button" class="btn btn-sm" data-slot="' + s.id + '" data-date="' + s.date +
+              '" data-label="' + escapeHtml(s.label) + '" style="' +
+              (sel ? "background:#1e7a4f;color:#fff;border-color:#1e7a4f;" : "") + '">' +
+              escapeHtml(s.label) + "</button>";
+          }).join("") + "</div>";
+      }
+      pickerEl.innerHTML = html;
+      pickerEl.querySelectorAll("[data-nav]").forEach(function (b) {
+        b.onclick = function () {
+          state.month = new Date(state.month.getFullYear(), state.month.getMonth() + parseInt(b.getAttribute("data-nav"), 10), 1);
+          state.chosen = null;
+          load();
+        };
+      });
+      pickerEl.querySelectorAll("[data-date]").forEach(function (b) {
+        b.onclick = function () { state.date = b.getAttribute("data-date"); render(); };
+      });
+      pickerEl.querySelectorAll("[data-slot]").forEach(function (b) {
+        b.onclick = function () {
+          state.chosen = { id: parseInt(b.getAttribute("data-slot"), 10), date: b.getAttribute("data-date"), label: b.getAttribute("data-label") };
+          render();
+        };
+      });
+    }
+
+    async function load() {
+      pickerEl.innerHTML = '<p class="small muted">Loading availability...</p>';
+      const data = await getJson("/advisors/" + state.advisorId + "/slots?month=" + monthKey());
+      state.slots = (data && data.slots) || [];
+      render();
+    }
+
+    return new Promise(function (resolve) {
+      function done(val) {
+        modal.classList.add("hidden");
+        document.getElementById("resched-confirm").onclick = null;
+        document.getElementById("resched-cancel").onclick = null;
+        resolve(val);
+      }
+      document.getElementById("resched-confirm").onclick = function () {
+        done(state.chosen);
+      };
+      document.getElementById("resched-cancel").onclick = function () { done(null); };
+      modal.classList.remove("hidden");
+      load();
+    });
+  }
+
+  async function doReschedule(consult) {
+    const chosen = await pickRescheduleSlot(consult);
+    if (!chosen) return;
+    const res = await sendJson("/consultations/" + consult.id + "/reschedule", "POST", { slot_id: chosen.id });
+    if (!res || res._unauthorized) return;
+    if (res.payment_required) {
+      const paid = await payForConsultation(res);
+      if (paid) alert("Reschedule fee paid — your consultation has been moved.");
+      else alert("Reschedule payment was not completed. Your consultation is unchanged.");
+    } else {
+      alert(res.message || "Consultation rescheduled.");
+    }
+    await loadConsultationHistory();
+  }
 
   function selectAdvisor(advisorId) {
     if (advisorSelect) advisorSelect.value = String(advisorId);
+    onAdvisorChanged(advisorId);
     const cards = document.querySelectorAll(".advisor[data-advisor-id]");
     for (let i = 0; i < cards.length; i++) {
       const card = cards[i];
@@ -1376,12 +1617,68 @@ if (consultationForm) {
     }
   }
 
+  function statusLabel(c) {
+    if (c.status === "awaiting_payment") return "PAYMENT PENDING";
+    return String(c.status || "").toUpperCase();
+  }
+
+  function paymentBadge(c) {
+    if (c.paid_amount > 0) return " · Paid " + formatINR(c.paid_amount);
+    if (c.fee_amount > 0) return " · Free (plan)";
+    return "";
+  }
+
+  function consultationActions(c) {
+    const parts = [];
+    if (c.status === "awaiting_payment") {
+      parts.push('<button type="button" class="btn btn-sm btn-primary" data-pay="' + c.id + '">Complete payment</button>');
+      parts.push('<button type="button" class="btn btn-sm" data-cancel="' + c.id + '">Cancel</button>');
+    } else if (c.status === "requested") {
+      parts.push('<button type="button" class="btn btn-sm" data-cancel="' + c.id + '">Cancel request</button>');
+    } else if (c.status === "scheduled") {
+      if (c.pending_reschedule && c.pending_reschedule.requested_by === "advisor") {
+        const pr = c.pending_reschedule;
+        const when = pr.scheduled_at ? new Date(pr.scheduled_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+        parts.push('<span class="small" style="color:#7a4a00;">Advisor proposes: ' + escapeHtml(when + " " + (pr.time_slot || "")) + "</span>");
+        parts.push('<button type="button" class="btn btn-sm btn-primary" data-resched-accept="' + c.id + '">Accept</button>');
+        parts.push('<button type="button" class="btn btn-sm" data-resched-decline="' + c.id + '">Decline</button>');
+      } else {
+        if (c.meeting_link) {
+          parts.push('<a class="btn btn-sm btn-primary" href="' + escapeHtml(c.meeting_link) + '" target="_blank" rel="noopener">Join meeting</a>');
+        }
+        parts.push('<button type="button" class="btn btn-sm" data-reschedule="' + c.id + '">Reschedule</button>');
+        const cancelLabel = (c.reschedule_count || 0) > 1 ? "Cancel (full refund)" : "Cancel";
+        parts.push('<button type="button" class="btn btn-sm" data-cancel="' + c.id + '">' + cancelLabel + "</button>");
+      }
+    }
+    if (c.status === "completed") {
+      parts.push('<a class="btn btn-sm" href="legal-report.html?id=' + c.id + '">View report</a>');
+    }
+    return parts.length ? '<div class="button-row" style="margin-top:8px;">' + parts.join("") + "</div>" : "";
+  }
+
+  function findConsultation(id) {
+    const data = window.__lastConsultations || [];
+    return data.find(function (c) { return Number(c.id) === Number(id); }) || null;
+  }
+
   async function loadConsultationHistory() {
     if (!historyList) return;
     const data = await getJson("/consultations");
     if (!data || data._unauthorized) return;
 
     const rows = data.consultations || [];
+    window.__lastConsultations = rows;
+    // Point the header button at the most recent completed consultation.
+    if (latestReportBtn) {
+      const latestDone = rows.find(function (c) { return c.status === "completed"; });
+      if (latestDone) {
+        latestReportBtn.href = "legal-report.html?id=" + latestDone.id;
+        latestReportBtn.classList.remove("hidden");
+      } else {
+        latestReportBtn.classList.add("hidden");
+      }
+    }
     if (!rows.length) {
       historyList.innerHTML = '<p class="small muted">No consultation requests yet. Submit your first request on the left.</p>';
       return;
@@ -1389,25 +1686,62 @@ if (consultationForm) {
 
     historyList.innerHTML = rows.map(function (c) {
       const dt = c.created_at ? new Date(c.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "";
-      const feeText = c.fee_amount ? (" · ₹" + c.fee_amount) : "";
+      const feeText = (c.fee_amount ? (" · ₹" + c.fee_amount) : "") + paymentBadge(c);
       return (
         '<div class="history-item">' +
           "<small>" + escapeHtml(dt) + "</small>" +
           "<strong>" + escapeHtml(c.assessment_name) + "</strong>" +
           "<small>" + escapeHtml(c.advisor_name + feeText) + "</small>" +
-          '<div class="done">' + escapeHtml(String(c.status).toUpperCase()) + (c.time_slot ? " · " + escapeHtml(c.time_slot) : "") + "</div>" +
+          '<div class="done">' + escapeHtml(statusLabel(c)) + (c.time_slot ? " · " + escapeHtml(c.time_slot) : "") +
+            ((c.reschedule_count || 0) > 0 ? " · Rescheduled ×" + c.reschedule_count : "") + "</div>" +
           '<p class="small muted">' + escapeHtml(c.query) + "</p>" +
+          consultationActions(c) +
         "</div>"
       );
     }).join("");
+  }
+
+  async function payForConsultation(order) {
+    await loadRazorpayScript();
+    const verify = await openRazorpayCheckout({
+      key_id: order.key_id,
+      order_id: order.order_id,
+      amount: order.amount,
+      currency: order.currency,
+      description: "Legal consultation" + (order.fee_amount ? " — ₹" + order.fee_amount : "")
+    });
+    if (verify && verify.payment_id) {
+      showPaymentReceipt(verify.payment_id);
+      await offerPayerPhone(verify);
+      return true;
+    }
+    return false;
+  }
+
+  async function submitConsultationRequest(payload) {
+    let res = await sendJson("/consultations", "POST", payload);
+    if (!res || res._unauthorized) return;
+
+    if (res.payment_required) {
+      const paid = await payForConsultation(res);
+      if (paid) {
+        alert("Payment received — your consultation request is now with the advisor.");
+      }
+      await loadConsultationHistory();
+      return;
+    }
+    alert(res.message || "Consultation request submitted!");
+    await loadConsultationHistory();
   }
 
   (async function () {
     if (!requireWorkspaceAuth()) return;
 
     const advisorData = await getJson("/legal/advisors");
-    if (advisorData && advisorData.advisors && advisorData.advisors.length) {
-      const advisors = advisorData.advisors;
+    const advisors = (advisorData && advisorData.advisors ? advisorData.advisors : []).filter(function (a) {
+      return a.is_verified;
+    });
+    if (advisors.length) {
       if (advisorSelect) {
         advisorSelect.innerHTML = advisors.map(function (a) {
           return '<option value="' + a.user_id + '">' + escapeHtml(a.full_name) + "</option>";
@@ -1416,12 +1750,14 @@ if (consultationForm) {
       if (advisorGrid) {
         advisorGrid.innerHTML = advisors.map(function (a, idx) {
           const fee = a.consultation_fee ? ("₹" + a.consultation_fee + " / session") : "Fee confirmed by advisor";
+          const expYears = a.experience_years ? a.experience_years + " years' experience" : "";
           return (
             '<section class="card advisor' + (idx === 0 ? " is-selected" : "") + '" data-advisor-id="' + a.user_id + '">' +
-              '<div class="eyebrow eyebrow-muted">' + (a.is_verified ? "Verified advisor" : "Independent advisor") + "</div>" +
+              '<div class="eyebrow eyebrow-muted">DRISHTI Legal Counsel</div>' +
               "<h3>" + escapeHtml(a.full_name) + "</h3>" +
               '<div class="meta">' +
                 escapeHtml(a.specialization) +
+                (expYears ? "<b>" + escapeHtml(expYears) + "</b>" : "") +
                 "<b>Bar ID: " + escapeHtml(a.bar_id) + "</b>" +
                 '<span class="small">' + escapeHtml(fee) + "</span>" +
               "</div>" +
@@ -1463,24 +1799,97 @@ if (consultationForm) {
     event.preventDefault();
     if (!requireWorkspaceAuth()) return;
 
-    const data = getFormValues(consultationForm);
-    const advisorId = parseInt(data.advisor_id, 10);
-    const assessmentId = parseInt(data.assessment_id, 10);
+    const submitBtn = consultationForm.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const data = getFormValues(consultationForm);
+      const advisorId = parseInt(data.advisor_id, 10);
+      const assessmentId = parseInt(data.assessment_id, 10);
 
-    const res = await sendJson("/consultations", "POST", {
-      advisor_id: isNaN(advisorId) ? null : advisorId,
-      assessment_id: isNaN(assessmentId) ? null : assessmentId,
-      query: data.query,
-      preferred_date: data.preferred_date || null,
-      timezone: data.timezone || "Asia/Kolkata",
-      time_slot: data.time_slot || null
-    });
+      if (picker.slots.length && !data.slot_id) {
+        alert("Please pick an available slot for this advisor.");
+        return;
+      }
 
-    if (res && !res._unauthorized) {
-      alert("Consultation request submitted! Reference ID: #" + res.consultation_id);
-      await loadConsultationHistory();
+      await submitConsultationRequest({
+        advisor_id: isNaN(advisorId) ? null : advisorId,
+        assessment_id: isNaN(assessmentId) ? null : assessmentId,
+        query: data.query,
+        preferred_date: data.preferred_date || null,
+        timezone: data.timezone || "Asia/Kolkata",
+        time_slot: data.time_slot || null,
+        slot_id: data.slot_id ? parseInt(data.slot_id, 10) : null
+      });
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
+
+  // Delegated actions inside the history list: pay / cancel / reschedule.
+  if (historyList) {
+    historyList.addEventListener("click", async function (event) {
+      const payBtn = event.target.closest("[data-pay]");
+      const cancelBtn = event.target.closest("[data-cancel]");
+      const reschedBtn = event.target.closest("[data-reschedule]");
+      const acceptBtn = event.target.closest("[data-resched-accept]");
+      const declineBtn = event.target.closest("[data-resched-decline]");
+      if (!payBtn && !cancelBtn && !reschedBtn && !acceptBtn && !declineBtn) return;
+
+      if (reschedBtn) {
+        const consult = findConsultation(reschedBtn.getAttribute("data-reschedule"));
+        if (consult) await doReschedule(consult);
+        return;
+      }
+
+      if (acceptBtn || declineBtn) {
+        const btn = acceptBtn || declineBtn;
+        const id = btn.getAttribute(acceptBtn ? "data-resched-accept" : "data-resched-decline");
+        const accept = !!acceptBtn;
+        if (!accept && !confirm("Decline the advisor's proposed time? Your consultation stays at the current slot.")) return;
+        btn.disabled = true;
+        try {
+          const res = await sendJson("/consultations/" + id + "/reschedule/respond", "POST", { accept: accept });
+          if (res && !res._unauthorized) {
+            alert(res.message || (accept ? "New time accepted." : "Proposal declined."));
+            await loadConsultationHistory();
+          }
+        } finally {
+          btn.disabled = false;
+        }
+        return;
+      }
+
+      if (cancelBtn) {
+        const id = cancelBtn.getAttribute("data-cancel");
+        if (!confirm("Cancel this consultation? Cancellation policy applies — you may receive a partial refund depending on timing.")) return;
+        const res = await sendJson("/consultations/" + id + "/cancel", "POST", {});
+        if (res && !res._unauthorized) {
+          alert(res.message + (res.refund_issued ? " A refund has been initiated." : ""));
+          await loadConsultationHistory();
+        }
+        return;
+      }
+
+      const id = payBtn.getAttribute("data-pay");
+      payBtn.disabled = true;
+      try {
+        const order = await sendJson("/consultations/" + id + "/resume-payment", "POST", {});
+        if (!order || order._unauthorized) return;
+        if (order.already_paid) {
+          alert("Payment already received — consultation confirmed.");
+          await loadConsultationHistory();
+          return;
+        }
+        if (order.order_id) {
+          const paid = await payForConsultation(order);
+          if (paid) alert("Payment received — your consultation request is now with the advisor.");
+          await loadConsultationHistory();
+        }
+      } finally {
+        payBtn.disabled = false;
+      }
+    });
+  }
 }
 
 // Profile & Settings page: load & save live user profile

@@ -17,7 +17,7 @@
       </a>
 
       <div class="counsel-box">
-        <span>Counsel Workspace</span>
+        <span>DRISHTI Legal Counsel Workspace</span>
         <strong id="sidebar-counsel-name">Adv. Meera Iyer</strong>
       </div>
 
@@ -164,6 +164,13 @@
                     <input type="text" id="memo-slot" name="time_slot" placeholder="e.g. 2:00 PM">
                   </div>
                   <div class="field">
+                    <label for="memo-link">Meeting Link (video call)</label>
+                    <input type="url" id="memo-link" name="meeting_link" placeholder="https://meet.google.com/…">
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="field">
                     <label for="memo-citations">Statutory / Regulatory Citations</label>
                     <input type="text" id="memo-citations" name="citations" placeholder="e.g. DPDP Act Sec. 6 &amp; 8">
                   </div>
@@ -192,6 +199,17 @@
               </form>
             </section>
           </div>
+
+          <section class="card mt-lg hidden" id="reschedule-card">
+            <h2>Propose Reschedule</h2>
+            <p class="small muted">Pick one of your published slots as the new time. The client is emailed and must accept before the change applies. Repeated advisor reschedules let the client cancel with a full refund.</p>
+            <div id="advisor-resched-picker" class="mt-sm">
+              <p class="small muted">Loading availability...</p>
+            </div>
+            <div class="btn-row mt-sm">
+              <button type="button" id="propose-resched-btn" class="btn btn-primary">Propose new time</button>
+            </div>
+          </section>
         </section>
 
         <!-- Tab 3: Completed Memos -->
@@ -250,13 +268,18 @@
 
                 <div class="form-grid-2">
                   <div class="field">
-                    <label for="prof-chambers">Consultation Fee (INR)</label>
-                    <input type="number" id="prof-fee" name="consultation_fee" min="0" step="100" value="2500">
+                    <label for="prof-experience">Experience (years)</label>
+                    <input type="number" id="prof-experience" name="experience_years" min="0" step="1" value="0">
+                    <p class="small muted">Fee auto-calculated: 0-5 yrs = ₹1,599, 6-10 yrs = ₹2,599, 10+ yrs = ₹4,599</p>
                   </div>
                   <div class="field">
-                    <label for="prof-chambers">Chambers / Practice</label>
-                    <input type="text" id="prof-chambers" name="chambers">
+                    <label for="prof-fee-display">Auto-calculated Fee (INR)</label>
+                    <input type="text" id="prof-fee-display" name="consultation_fee_display" readonly value="1599">
                   </div>
+                </div>
+                <div class="field">
+                  <label for="prof-chambers">Chambers / Practice</label>
+                  <input type="text" id="prof-chambers" name="chambers">
                 </div>
 
                 <div class="field">
@@ -281,6 +304,31 @@
               </form>
             </section>
           </div>
+
+          <section class="card mt-lg">
+            <h2>Published Availability</h2>
+            <p class="small muted">Clients can only book the slots you publish here. Booked slots are blocked automatically once confirmed.</p>
+            <div class="form-row" style="align-items:flex-end;">
+              <div class="field">
+                <label for="slot-date">Date</label>
+                <input type="date" id="slot-date">
+              </div>
+              <div class="field">
+                <label for="slot-start">Start time</label>
+                <input type="time" id="slot-start" value="10:00">
+              </div>
+              <div class="field">
+                <label for="slot-end">End time</label>
+                <input type="time" id="slot-end" value="10:30">
+              </div>
+              <div class="field">
+                <button type="button" id="slot-add-btn" class="btn btn-primary">Add slot</button>
+              </div>
+            </div>
+            <div id="advisor-slots-panel" class="mt-md">
+              <p class="small muted">Loading availability...</p>
+            </div>
+          </section>
         </section>
 
       </main>

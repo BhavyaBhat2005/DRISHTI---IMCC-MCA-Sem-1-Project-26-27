@@ -6,12 +6,20 @@ let CURRENT_PROFILE = {
   full_name: "Legal Advisor",
   bar_id: "",
   specialization: "Data Privacy & Technology Law",
-  consultation_fee: 2500,
+  experience_years: 0,
+  consultation_fee: 1599,
   chambers: "DRISHTI Counsel Panel",
   availability: "available",
   frameworks: [...ALL_FRAMEWORKS],
   bio: "Advises organisations on Indian data privacy and cybersecurity compliance."
 };
+
+function autoCalculateFee(experienceYears) {
+  const years = parseInt(experienceYears) || 0;
+  if (years <= 5) return 1599;
+  if (years <= 10) return 2599;
+  return 4599;
+}
 
 function esc(value) {
   return String(value || "")
@@ -98,14 +106,16 @@ function renderAdvisorProfile() {
       "<strong>" + esc(p.full_name) + "</strong>" +
       "<p><strong>Bar / Counsel ID:</strong> " + esc(p.bar_id || "Not set") + "</p>" +
       "<p><strong>Specialisation:</strong> " + esc(p.specialization) + "</p>" +
-      "<p><strong>Consultation Fee:</strong> INR " + esc(p.consultation_fee ?? 2500) + "</p>" +
+      "<p><strong>Experience:</strong> " + esc(p.experience_years ?? 0) + " years</p>" +
+      "<p><strong>Consultation Fee:</strong> INR " + esc(p.consultation_fee ?? 1599) + "</p>" +
       "<p><strong>Availability:</strong> " + esc(p.availability || "available") + "</p>";
   }
 
   const nameInput = document.getElementById("prof-name");
   const barInput = document.getElementById("prof-bar-id");
   const specSelect = document.getElementById("prof-specialisation");
-  const feeInput = document.getElementById("prof-fee");
+  const expInput = document.getElementById("prof-experience");
+  const feeDisplay = document.getElementById("prof-fee-display");
   const chambersInput = document.getElementById("prof-chambers");
   const availInput = document.getElementById("prof-availability");
   const bioInput = document.getElementById("prof-bio");
@@ -113,7 +123,8 @@ function renderAdvisorProfile() {
   if (nameInput) nameInput.value = p.full_name || "";
   if (barInput) barInput.value = p.bar_id || "";
   if (specSelect && p.specialization) specSelect.value = p.specialization;
-  if (feeInput) feeInput.value = p.consultation_fee ?? 2500;
+  if (expInput) expInput.value = p.experience_years ?? 0;
+  if (feeDisplay) feeDisplay.value = p.consultation_fee ?? autoCalculateFee(p.experience_years);
   if (chambersInput) chambersInput.value = p.chambers || "DRISHTI Counsel Panel";
   if (availInput) availInput.value = p.availability || "available";
   if (bioInput) bioInput.value = p.bio || "";
@@ -163,6 +174,7 @@ function switchLegalTab(tabName) {
   if (crumb) crumb.textContent = meta[tabName]?.[0] || "Legal Portal";
   if (title && meta[tabName]) title.textContent = meta[tabName][0];
   if (subtitle && meta[tabName]) subtitle.textContent = meta[tabName][1];
+  if (tabName === "profile") loadAdvisorSlots();
 }
 
 function formatMeetingLabel(c) {
@@ -197,9 +209,12 @@ async function openConsultationInEditor(requestId) {
   }
 
   document.getElementById("memo-request-id").value = item.id;
+  setupRescheduleCard(item);
   document.getElementById("memo-status").value = item.status || "requested";
   document.getElementById("memo-date").value = item.scheduled_at ? String(item.scheduled_at).slice(0, 10) : "";
   document.getElementById("memo-slot").value = item.time_slot || "";
+  const linkInput = document.getElementById("memo-link");
+  if (linkInput) linkInput.value = item.meeting_link || "";
   document.getElementById("memo-citations").value = "";
   document.getElementById("memo-body").value = item.advisor_response || "";
   setSelectedFrameworks("memo-fw-group", item.frameworks);
@@ -289,7 +304,8 @@ function renderQueue() {
       return (
         "<tr>" +
           "<td><strong>#" + c.id + "</strong></td>" +
-          "<td><strong>" + esc(c.workspace) + '</strong><br><span class="small muted">' + esc(c.client_name) + "</span></td>" +
+          "<td><strong>" + esc(c.workspace) + '</strong><br><span class="small muted">' + esc(c.client_name) + "</span>" +
+            '<br><span class="small muted">' + (c.paid_amount > 0 ? "Paid ₹" + c.paid_amount : (c.fee_amount > 0 ? "Plan consult" : "Free")) + "</span></td>" +
           "<td>" + esc(formatMeetingLabel(c)) + '<br><span class="small muted">' + esc(c.timezone) + "</span></td>" +
           "<td>" + esc(c.assessment_name) + '<br><span class="small muted">' + esc(c.frameworks) + "</span></td>" +
           '<td><span class="badge badge-' + esc(c.status) + '">' + esc(c.status).toUpperCase() + "</span></td>" +
@@ -348,6 +364,7 @@ initScopePillGroups();
 syncCounselLabels();
 loadAdvisorProfile();
 loadConsultations();
+loadAdvisorSlots();
 
 document.querySelectorAll(".nav-btn").forEach(function (btn) {
   btn.addEventListener("click", function () {
@@ -381,7 +398,8 @@ document.getElementById("legal-memo-form")?.addEventListener("submit", async fun
     status: document.getElementById("memo-status").value,
     advisor_response: fullMemo,
     scheduled_at: document.getElementById("memo-date").value || null,
-    time_slot: document.getElementById("memo-slot").value.trim() || null
+    time_slot: document.getElementById("memo-slot").value.trim() || null,
+    meeting_link: (document.getElementById("memo-link")?.value || "").trim() || null
   };
 
   const res = await sendJson("/legal/consultations/" + id, "PATCH", payload, LEGAL_TOKEN_KEY);
@@ -394,12 +412,12 @@ document.getElementById("legal-memo-form")?.addEventListener("submit", async fun
 
 document.getElementById("advisor-profile-form")?.addEventListener("submit", async function (event) {
   event.preventDefault();
-  const feeVal = parseFloat(document.getElementById("prof-fee").value);
+  const expVal = parseInt(document.getElementById("prof-experience").value) || 0;
   const payload = {
     full_name: document.getElementById("prof-name").value.trim(),
     bar_id: document.getElementById("prof-bar-id").value.trim(),
     specialization: document.getElementById("prof-specialisation").value,
-    consultation_fee: isNaN(feeVal) ? 2500 : feeVal
+    experience_years: expVal
   };
 
   const res = await sendJson("/legal/profile", "PUT", payload, LEGAL_TOKEN_KEY);
@@ -410,6 +428,198 @@ document.getElementById("advisor-profile-form")?.addEventListener("submit", asyn
   }
 });
 
+// Auto-calculate fee when experience years change
+document.getElementById("prof-experience")?.addEventListener("input", function (event) {
+  const expYears = parseInt(event.target.value) || 0;
+  const feeDisplay = document.getElementById("prof-fee-display");
+  if (feeDisplay) {
+    feeDisplay.value = autoCalculateFee(expYears);
+  }
+});
+
+// ---- Advisor availability manager ----
+const slotPanel = { month: new Date(), slots: [] };
+
+function slotMonthKey() {
+  return slotPanel.month.getFullYear() + "-" + String(slotPanel.month.getMonth() + 1).padStart(2, "0");
+}
+function slotMonthLabel() {
+  return slotPanel.month.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+}
+function fmtSlotDate(iso) {
+  const d = new Date(iso + "T00:00:00");
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", weekday: "short" });
+}
+
+async function loadAdvisorSlots() {
+  const panel = document.getElementById("advisor-slots-panel");
+  if (!panel) return;
+  const data = await getJson("/legal/advisor-slots?month=" + slotMonthKey(), LEGAL_TOKEN_KEY);
+  if (!data || handleUnauthorized(data)) return;
+  slotPanel.slots = data.slots || [];
+  renderAdvisorSlots();
+}
+
+function renderAdvisorSlots() {
+  const panel = document.getElementById("advisor-slots-panel");
+  if (!panel) return;
+  let html =
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+      '<button type="button" class="btn btn-sm" id="slot-month-prev">&larr;</button>' +
+      "<strong>" + esc(slotMonthLabel()) + "</strong>" +
+      '<button type="button" class="btn btn-sm" id="slot-month-next">&rarr;</button>' +
+    "</div>";
+
+  if (!slotPanel.slots.length) {
+    html += '<p class="small muted">No slots published this month.</p>';
+  } else {
+    html += '<div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Time</th><th>Status</th><th></th></tr></thead><tbody>';
+    html += slotPanel.slots.map(function (s) {
+      const canDelete = s.status === "available";
+      return "<tr>" +
+        "<td>" + esc(fmtSlotDate(s.date)) + "</td>" +
+        "<td>" + esc(s.label) + "</td>" +
+        '<td><span class="badge">' + esc(s.status) + "</span></td>" +
+        "<td>" + (canDelete ? '<button type="button" class="btn btn-sm" data-del-slot="' + s.id + '">Remove</button>' : "") + "</td>" +
+      "</tr>";
+    }).join("");
+    html += "</tbody></table></div>";
+  }
+  panel.innerHTML = html;
+
+  document.getElementById("slot-month-prev")?.addEventListener("click", function () {
+    slotPanel.month = new Date(slotPanel.month.getFullYear(), slotPanel.month.getMonth() - 1, 1);
+    loadAdvisorSlots();
+  });
+  document.getElementById("slot-month-next")?.addEventListener("click", function () {
+    slotPanel.month = new Date(slotPanel.month.getFullYear(), slotPanel.month.getMonth() + 1, 1);
+    loadAdvisorSlots();
+  });
+  panel.querySelectorAll("[data-del-slot]").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      const res = await sendJson("/legal/advisor-slots/" + btn.getAttribute("data-del-slot"), "DELETE", null, LEGAL_TOKEN_KEY);
+      if (res && !handleUnauthorized(res)) {
+        showLegalBanner(res.message || "Slot removed.");
+        loadAdvisorSlots();
+      }
+    });
+  });
+}
+
+document.getElementById("slot-add-btn")?.addEventListener("click", async function () {
+  const date = document.getElementById("slot-date").value;
+  const start = document.getElementById("slot-start").value;
+  const end = document.getElementById("slot-end").value;
+  if (!date || !start || !end) {
+    showLegalBanner("Please fill in date, start and end time.");
+    return;
+  }
+  const res = await sendJson("/legal/advisor-slots", "POST", { slots: [{ slot_date: date, start_time: start, end_time: end }] }, LEGAL_TOKEN_KEY);
+  if (res && !handleUnauthorized(res)) {
+    showLegalBanner(res.message);
+    loadAdvisorSlots();
+  }
+});
+
+// ---- Advisor reschedule proposal ----
+const resched = { consultId: null, month: new Date(), date: null, slots: [], chosen: null };
+
+function reschedMonthKey() {
+  return resched.month.getFullYear() + "-" + String(resched.month.getMonth() + 1).padStart(2, "0");
+}
+function reschedMonthLabel() {
+  return resched.month.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+}
+
+async function loadReschedSlots() {
+  const picker = document.getElementById("advisor-resched-picker");
+  if (!picker) return;
+  picker.innerHTML = '<p class="small muted">Loading availability...</p>';
+  const data = await getJson("/legal/advisor-slots?month=" + reschedMonthKey(), LEGAL_TOKEN_KEY);
+  if (!data || handleUnauthorized(data)) return;
+  resched.slots = (data.slots || []).filter(function (s) { return s.status === "available"; });
+  renderReschedPicker();
+}
+
+function renderReschedPicker() {
+  const picker = document.getElementById("advisor-resched-picker");
+  if (!picker) return;
+  const dates = {};
+  resched.slots.forEach(function (s) { (dates[s.date] = dates[s.date] || []).push(s); });
+  const dateList = Object.keys(dates).sort();
+  let html =
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+      '<button type="button" class="btn btn-sm" id="resched-month-prev">&larr;</button>' +
+      "<strong>" + esc(reschedMonthLabel()) + "</strong>" +
+      '<button type="button" class="btn btn-sm" id="resched-month-next">&rarr;</button>' +
+    "</div>";
+
+  if (!dateList.length) {
+    html += '<p class="small muted">No available slots this month. Publish slots in your profile tab first.</p>';
+  } else {
+    if (!resched.date || !dates[resched.date]) resched.date = dateList[0];
+    html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' +
+      dateList.map(function (d) {
+        return '<button type="button" class="btn btn-sm" data-resched-date="' + d + '">' + esc(fmtSlotDate(d)) + "</button>";
+      }).join("") + "</div>";
+    html += '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
+      (dates[resched.date] || []).map(function (s) {
+        const sel = resched.chosen && resched.chosen.id === s.id;
+        return '<button type="button" class="btn btn-sm" data-resched-slot="' + s.id + '" style="' +
+          (sel ? "background:#1e7a4f;color:#fff;border-color:#1e7a4f;" : "") + '">' + esc(s.label) + "</button>";
+      }).join("") + "</div>";
+  }
+  picker.innerHTML = html;
+
+  document.getElementById("resched-month-prev")?.addEventListener("click", function () {
+    resched.month = new Date(resched.month.getFullYear(), resched.month.getMonth() - 1, 1);
+    resched.chosen = null;
+    loadReschedSlots();
+  });
+  document.getElementById("resched-month-next")?.addEventListener("click", function () {
+    resched.month = new Date(resched.month.getFullYear(), resched.month.getMonth() + 1, 1);
+    resched.chosen = null;
+    loadReschedSlots();
+  });
+  picker.querySelectorAll("[data-resched-date]").forEach(function (b) {
+    b.addEventListener("click", function () { resched.date = b.getAttribute("data-resched-date"); renderReschedPicker(); });
+  });
+  picker.querySelectorAll("[data-resched-slot]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      resched.chosen = { id: parseInt(b.getAttribute("data-resched-slot"), 10) };
+      renderReschedPicker();
+    });
+  });
+}
+
+function setupRescheduleCard(item) {
+  const card = document.getElementById("reschedule-card");
+  if (!card) return;
+  const show = item && item.status === "scheduled" && !item.pending_reschedule;
+  card.classList.toggle("hidden", !show);
+  if (!show) return;
+  resched.consultId = item.id;
+  resched.month = new Date();
+  resched.date = null;
+  resched.chosen = null;
+  loadReschedSlots();
+}
+
+document.getElementById("propose-resched-btn")?.addEventListener("click", async function () {
+  if (!resched.consultId) return;
+  if (!resched.chosen) {
+    showLegalBanner("Please pick a slot first.");
+    return;
+  }
+  const res = await sendJson("/legal/consultations/" + resched.consultId + "/reschedule", "POST", { slot_id: resched.chosen.id }, LEGAL_TOKEN_KEY);
+  if (res && !handleUnauthorized(res)) {
+    showLegalBanner(res.message || "Reschedule proposed.");
+    await loadConsultations();
+    switchLegalTab("queue");
+  }
+});
+
+// ---- Profile / queue wiring ----
 document.getElementById("legal-logout-btn")?.addEventListener("click", function () {
   ["drishti_legal_token", "drishti_legal_role", "drishti_legal_name", "drishti_legal_profile"].forEach(function (k) {
     localStorage.removeItem(k);

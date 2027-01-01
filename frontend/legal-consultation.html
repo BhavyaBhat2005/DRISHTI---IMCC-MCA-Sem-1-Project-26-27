@@ -24,18 +24,19 @@
             <h1>Legal Consultation</h1>
             <p>Discuss complex findings with a privacy and regulatory advisor.</p>
           </div>
-          <a href="legal-report.html" class="btn">View latest legal report</a>
+          <a href="legal-report.html" id="latest-legal-report-btn" class="btn hidden">View latest legal report</a>
         </div>
 
         <div class="notice mb-lg">
           <strong>Professional legal advice, separate from AI analysis</strong>
-          Advisors independently assess your query. Engagement terms, conflicts and confidentiality are confirmed before a consultation.
+          All legal advisors are DRISHTI employees providing independent professional guidance. Engagement terms, conflicts and confidentiality are confirmed before a consultation.
+          Consultations are booked against your advisor's published slots. Cancel anytime: full refund before scheduling, 50% refund when cancelling 48+ hours before a scheduled meeting, and full refund if your advisor cancels. See <a href="terms-privacy.html">Terms &amp; Conditions</a> for details.
         </div>
 
         <!-- Advisor Cards -->
         <div class="grid-3" id="advisor-cards-grid">
           <section class="card advisor is-selected" data-advisor-id="adv-meera">
-            <div class="eyebrow eyebrow-muted">Independent advisor</div>
+            <div class="eyebrow eyebrow-muted">DRISHTI Legal Counsel</div>
             <h3>Adv. Meera Iyer</h3>
             <div class="meta">
               Privacy &amp; technology law
@@ -47,7 +48,7 @@
           </section>
 
           <section class="card advisor" data-advisor-id="adv-arjun">
-            <div class="eyebrow eyebrow-muted">Independent advisor</div>
+            <div class="eyebrow eyebrow-muted">DRISHTI Legal Counsel</div>
             <h3>Adv. Arjun Rao</h3>
             <div class="meta">
               Data protection &amp; governance
@@ -59,7 +60,7 @@
           </section>
 
           <section class="card advisor" data-advisor-id="adv-kavya">
-            <div class="eyebrow eyebrow-muted">Independent advisor</div>
+            <div class="eyebrow eyebrow-muted">DRISHTI Legal Counsel</div>
             <h3>Adv. Kavya Menon</h3>
             <div class="meta">
               Regulatory &amp; commercial law
@@ -103,23 +104,22 @@
 
               <div class="form-row">
                 <div class="field">
-                  <label for="date">Preferred date</label>
-                  <input type="date" id="date" name="preferred_date" value="2026-12-04" required>
-                </div>
-                <div class="field">
                   <label for="tz">Time zone</label>
                   <select id="tz" name="timezone">
                     <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
                     <option value="Europe/London">Europe/London (GMT)</option>
                   </select>
                 </div>
-              </div>
-
-              <div class="field">
-                <label class="slot"><input type="radio" name="time_slot" value="2:00 PM" checked><span>2:00 PM</span></label>
-                <label class="slot"><input type="radio" name="time_slot" value="3:30 PM"><span>3:30 PM</span></label>
-                <label class="slot"><input type="radio" name="time_slot" value="5:00 PM"><span>5:00 PM</span></label>
-                <p class="hint">Duration: 30 minutes &middot; Video consultation &middot; Fee confirmed by advisor</p>
+                <div class="field">
+                  <label>Available slots</label>
+                  <div id="slot-picker" class="slot-picker">
+                    <p class="small muted">Select an advisor to see published availability.</p>
+                  </div>
+                  <input type="hidden" id="slot-id-input" name="slot_id">
+                  <input type="hidden" id="pref-date-input" name="preferred_date">
+                  <input type="hidden" id="slot-label-input" name="time_slot">
+                  <p class="hint">Pick a published slot — booked slots are blocked automatically. Duration: 30 minutes &middot; Video consultation.</p>
+                </div>
               </div>
 
               <label class="check">
