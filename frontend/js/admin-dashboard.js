@@ -476,12 +476,14 @@ async function loadBillingOverview() {
   const totalSubEl = document.getElementById("bill-total-sub");
   const activeEl = document.getElementById("bill-active-subs");
   const cancelEl = document.getElementById("bill-cancelled-subs");
+  const lossEl = document.getElementById("bill-cancelled-loss");
 
   if (revEl) revEl.textContent = "₹" + Number(s.total_revenue || 0).toLocaleString("en-IN");
   if (paidEl) paidEl.textContent = s.paid_count || 0;
   if (totalSubEl) totalSubEl.textContent = (s.total_payments || 0) + " total orders";
   if (activeEl) activeEl.textContent = s.active_subscriptions || 0;
   if (cancelEl) cancelEl.textContent = s.cancelled_subscriptions || 0;
+  if (lossEl) lossEl.textContent = "Loss: ₹" + Number(s.cancelled_loss || 0).toLocaleString("en-IN");
 
   const subsTbody = document.getElementById("admin-subs-tbody");
   const subs = data.subscriptions || [];
@@ -620,15 +622,38 @@ document.getElementById("admin-support-reply-form")?.addEventListener("submit", 
       ADMIN_TOKEN_KEY
     );
     if (res && !handleUnauthorized(res)) {
-      showBanner(res.message);
+      const msg = res.message || "Support query updated!";
+      showBanner(msg);
+      showAdminPopup(msg);
       document.getElementById("admin-support-reply-card").classList.add("hidden");
       await loadSupportTickets();
     }
+  } catch (err) {
+    showBanner("Failed to update support query: " + (err.message || err), true);
   } finally {
     btn.disabled = false;
     btn.textContent = oldText;
   }
 });
+
+function showAdminPopup(message) {
+  let toast = document.getElementById("admin-toast-popup");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "admin-toast-popup";
+    toast.style.cssText =
+      "position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;align-items:center;gap:10px;" +
+      "background:#0f172a;color:#fff;padding:12px 18px;border-radius:10px;" +
+      "box-shadow:0 10px 25px rgba(15,23,42,0.22);font-size:0.9rem;font-weight:500;";
+    document.body.appendChild(toast);
+  }
+  toast.innerHTML = '<span style="width:22px;height:22px;border-radius:50%;background:#16a34a;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:0.78rem;font-weight:700;">✓</span><span>' + esc(message) + '</span>';
+  toast.style.display = "flex";
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(function () {
+    toast.style.display = "none";
+  }, 3500);
+}
 
 async function loadAiInsights() {
   const data = await getJson("/admin/ai-insights", ADMIN_TOKEN_KEY);

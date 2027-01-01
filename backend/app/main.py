@@ -2847,9 +2847,24 @@ def create_consultation(
             allowance = int(sub.get("consultations_allowance") or 0) if sub else 0
             used = int(sub.get("consultations_used") or 0) if sub else 0
             fee = float(fee_amount)
-            is_free = bool(sub and used < allowance)
+            has_sub_free = bool(sub and used < allowance)
 
-            if is_free and fee > 0:
+            is_first_free = False
+            if not has_sub_free:
+                cursor.execute(
+                    """
+                    SELECT COUNT(*) AS cnt
+                    FROM consultations
+                    WHERE user_id = %s AND status <> 'cancelled'
+                    """,
+                    (user_id,),
+                )
+                prior_cnt = int((cursor.fetchone() or {}).get("cnt") or 0)
+                is_first_free = prior_cnt == 0
+
+            is_free = has_sub_free or is_first_free
+
+            if has_sub_free and fee > 0:
                 cursor.execute(
                     "UPDATE subscriptions SET consultations_used = consultations_used + 1 WHERE id = %s",
                     (sub["id"],),
@@ -4515,11 +4530,19 @@ def admin_update_support_ticket(
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(
                 """
+                ALTER TABLE support_tickets
+                    ADD COLUMN IF NOT EXISTS admin_reply TEXT,
+                    ADD COLUMN IF NOT EXISTS replied_at TIMESTAMPTZ,
+                    ADD COLUMN IF NOT EXISTS replied_by BIGINT
+                """
+            )
+            cursor.execute(
+                """
                 UPDATE support_tickets
                 SET status = %s,
-                    admin_reply = COALESCE(%s, admin_reply),
-                    replied_at = CASE WHEN %s IS NOT NULL THEN NOW() ELSE replied_at END,
-                    replied_by = CASE WHEN %s IS NOT NULL THEN %s ELSE replied_by END
+                    admin_reply = COALESCE(%s::TEXT, admin_reply),
+                    replied_at = CASE WHEN %s::TEXT IS NOT NULL THEN NOW() ELSE replied_at END,
+                    replied_by = CASE WHEN %s::TEXT IS NOT NULL THEN %s ELSE replied_by END
                 WHERE id = %s
                 RETURNING id, name, email, subject, status, admin_reply, replied_at
                 """,
@@ -4530,7 +4553,11 @@ def admin_update_support_ticket(
     if not updated:
         raise HTTPException(status_code=404, detail="Ticket not found")
 
-    if reply_text and updated.get("email"):
+    if updated.get("email"):
+        email_reply = reply_text or (
+            f"Your support query status has been updated to: "
+            f"{updated['status'].replace('_', ' ').title()}."
+        )
         threading.Thread(
             target=send_support_reply_email,
             args=(
@@ -4539,7 +4566,7 @@ def admin_update_support_ticket(
                 updated["id"],
                 updated.get("subject") or "Support Query",
                 updated["status"],
-                reply_text,
+                email_reply,
             ),
             daemon=True,
         ).start()
@@ -4569,7 +4596,15 @@ def admin_billing_overview(payload: dict = Depends(require_role("admin"))):
                 """
                 SELECT
                     COUNT(*) FILTER (WHERE status = 'active' AND expires_at > NOW()) AS active_subs,
-                    COUNT(*) FILTER (WHERE status = 'cancelled') AS cancelled_subs
+                    COUNT(*) FILTER (WHERE status = 'cancelled') AS cancelled_subs,
+                    COALESCE((
+                        SELECT SUM(p.amount)
+                        FROM payments p
+                        WHERE p.status = 'refunded'
+                           OR (p.kind = 'subscription' AND p.user_id IN (
+                               SELECT user_id FROM subscriptions WHERE status = 'cancelled'
+                           ))
+                    ), 0) AS cancelled_loss
                 FROM subscriptions
                 """
             )
@@ -4609,6 +4644,7 @@ def admin_billing_overview(payload: dict = Depends(require_role("admin"))):
             "total_payments": int(pay_stats["total_payments"] or 0),
             "active_subscriptions": int(sub_stats["active_subs"] or 0),
             "cancelled_subscriptions": int(sub_stats["cancelled_subs"] or 0),
+            "cancelled_loss": float(sub_stats["cancelled_loss"] or 0),
         },
         "subscriptions": subscriptions,
         "payments": [

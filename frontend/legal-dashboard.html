@@ -168,6 +168,12 @@
                   <textarea id="memo-body" name="memo" rows="6" placeholder="Write legal analysis, risk assessment, and recommended steps..." required></textarea>
                 </div>
 
+                <div class="field">
+                  <label for="memo-pdf-file">Upload Legal Memo PDF (optional)</label>
+                  <input type="file" id="memo-pdf-file" name="memo_pdf" accept=".pdf,application/pdf">
+                  <p class="small muted" id="memo-pdf-status">Attach a signed PDF memo if available.</p>
+                </div>
+
                 <div class="btn-row">
                   <button type="submit" class="btn btn-primary">Save &amp; Publish Memo</button>
                   <button type="button" id="back-to-queue-btn" class="btn">Back to Queue</button>

@@ -802,6 +802,12 @@ async function loadHomePage() {
 // ============================================================================
 // DASHBOARD PAGE
 // ============================================================================
+function formatAiMarkdown(text) {
+  return escapeHtml(String(text || ""))
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\n/g, "<br>");
+}
+
 function renderCoverageChart(svg, points) {
   if (!svg) return;
   if (!points || points.length === 0) {
@@ -810,8 +816,8 @@ function renderCoverageChart(svg, points) {
     return;
   }
 
-  const width = 500;
-  const startX = 50;
+  const width = 520;
+  const startX = 60;
   const step = points.length > 1 ? width / (points.length - 1) : 0;
   const coords = [];
   let circles = "";
@@ -820,7 +826,7 @@ function renderCoverageChart(svg, points) {
 
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
-    const x = points.length > 1 ? Math.round(startX + i * step) : 300;
+    const x = points.length > 1 ? Math.round(startX + i * step) : 310;
     const y = Math.round(170 - (Math.max(0, Math.min(100, p.coverage_percent)) / 100) * 150);
     coords.push(x + "," + y);
     circles += '<circle cx="' + x + '" cy="' + y + '" r="' + (points.length === 1 ? 6 : 4) + '"/>';
@@ -832,19 +838,23 @@ function renderCoverageChart(svg, points) {
   if (points.length === 1) {
     const y = Math.round(170 - (Math.max(0, Math.min(100, points[0].coverage_percent)) / 100) * 150);
     singlePointLine =
-      '<line x1="20" y1="' + y + '" x2="590" y2="' + y + '" stroke="#2f5a8a" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.5"/>';
+      '<line x1="44" y1="' + y + '" x2="590" y2="' + y + '" stroke="#2f5a8a" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.5"/>';
   }
 
   svg.innerHTML =
-    '<g stroke="#e1e6ee">' +
-    '<line x1="20" y1="20" x2="590" y2="20"/>' +
-    '<line x1="20" y1="70" x2="590" y2="70"/>' +
-    '<line x1="20" y1="120" x2="590" y2="120"/>' +
-    '<line x1="20" y1="170" x2="590" y2="170"/>' +
-    '<text x="8" y="24" fill="#5b6b82" font-size="10">100%</text>' +
-    '<text x="8" y="74" fill="#5b6b82" font-size="10">75%</text>' +
-    '<text x="8" y="124" fill="#5b6b82" font-size="10">50%</text>' +
-    '<text x="8" y="174" fill="#5b6b82" font-size="10">0%</text>' +
+    '<g stroke="#e1e6ee" stroke-width="1">' +
+    '<line x1="44" y1="20" x2="590" y2="20"/>' +
+    '<line x1="44" y1="58" x2="590" y2="58"/>' +
+    '<line x1="44" y1="95" x2="590" y2="95"/>' +
+    '<line x1="44" y1="133" x2="590" y2="133"/>' +
+    '<line x1="44" y1="170" x2="590" y2="170"/>' +
+    "</g>" +
+    '<g fill="#5b6b82" font-size="11" text-anchor="end">' +
+    '<text x="38" y="24">100%</text>' +
+    '<text x="38" y="62">75%</text>' +
+    '<text x="38" y="99">50%</text>' +
+    '<text x="38" y="137">25%</text>' +
+    '<text x="38" y="174">0%</text>' +
     "</g>" +
     singlePointLine +
     '<polyline fill="none" stroke="#2f5a8a" stroke-width="2.5" points="' + coords.join(" ") + '"/>' +
@@ -887,7 +897,7 @@ async function loadDashboardPage() {
   const recentBodyEl = document.getElementById("dash-recent-body");
 
   if (totalEl) totalEl.textContent = data.total_assessments;
-  if (totalSubEl) totalSubEl.textContent = data.total_assessments === 0 ? "Upload a policy to start" : "Saved in Neon PostgreSQL";
+  if (totalSubEl) totalSubEl.textContent = data.total_assessments === 0 ? "Upload a policy to start" : "Completed assessments";
   if (avgEl) avgEl.textContent = data.average_coverage + "%";
   if (avgSubEl) avgSubEl.textContent = data.total_assessments === 0 ? "No data yet" : "Across " + data.total_assessments + " assessment(s)";
   if (manualEl) manualEl.textContent = String(data.pending_manual_review).padStart(2, "0");
@@ -1230,7 +1240,7 @@ if (aiChatForm) {
         '<div class="eyebrow eyebrow-muted">DRISHTI AI' + (time ? " · " + escapeHtml(time) : "") +
           " · " + (msg.in_scope === false ? "Scope guard" : "Evidence-linked response") + "</div>" +
         "<h3>" + escapeHtml(msg.headline || "Response") + "</h3>" +
-        '<p class="answer-text">' + escapeHtml(msg.answer || msg.content || "") + "</p>" +
+        '<p class="answer-text">' + formatAiMarkdown(msg.answer || msg.content || "") + "</p>" +
         stepsHtml + refsHtml +
       "</div>"
     );

@@ -802,7 +802,9 @@ function initSlotBuilderControls() {
         LEGAL_TOKEN_KEY
       );
       if (res && !handleUnauthorized(res)) {
-        showLegalBanner(res.message);
+        const msg = res.message || "Slots published successfully!";
+        showLegalBanner(msg);
+        showLegalPopup(msg);
         slotPanel.selectedTimes.clear();
         await loadAdvisorSlots();
       }
@@ -1095,4 +1097,34 @@ document.getElementById("legal-logout-btn")?.addEventListener("click", function 
     sessionStorage.removeItem(k);
   });
   window.location.href = "legal-login.html";
+});
+
+function showLegalPopup(message) {
+  let toast = document.getElementById("legal-toast-popup");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "legal-toast-popup";
+    toast.className = "legal-toast-popup";
+    document.body.appendChild(toast);
+  }
+  toast.innerHTML = '<span class="legal-toast-icon">✓</span><span>' + esc(message) + '</span>';
+  toast.classList.add("show");
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(function () {
+    toast.classList.remove("show");
+  }, 3500);
+}
+
+document.getElementById("memo-pdf-file")?.addEventListener("change", function () {
+  const file = this.files && this.files[0];
+  const statusEl = document.getElementById("memo-pdf-status");
+  const bodyEl = document.getElementById("memo-body");
+  if (file) {
+    if (statusEl) statusEl.textContent = "Selected: " + file.name + " (" + (file.size / 1024).toFixed(1) + " KB)";
+    if (bodyEl && !bodyEl.value.trim()) {
+      bodyEl.value = "Legal memo attached: " + file.name;
+    }
+  } else if (statusEl) {
+    statusEl.textContent = "Attach a signed PDF memo if available.";
+  }
 });
