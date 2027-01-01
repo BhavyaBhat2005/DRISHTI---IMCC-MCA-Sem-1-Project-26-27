@@ -103,16 +103,17 @@ const PLAN_MODAL_HTML =
       "<h2>Choose a plan to continue</h2>" +
       '<p class="small muted">Credits work for compliance reports and AI usage. Legal consultations are included for paid plans.</p>' +
       '<p class="small muted">Checkout is prefilled with your profile name, email and phone — you can edit them in the payment window if needed.</p>' +
+      '<p class="small muted">Plans renew manually every 30 days — we will email you before expiry. All sales are final; no refunds.</p>' +
       '<div class="plan-options">' +
         '<button type="button" class="plan-option" data-plan="premium">' +
           "<strong>Premium</strong>" +
-          '<span class="plan-price">₹5,000 / month</span>' +
+          '<span class="plan-price">₹2,999 / month</span>' +
           "<small>25 credits &middot; 1 free legal consultation &middot; Extra consults from ₹1,000</small>" +
         "</button>" +
         '<button type="button" class="plan-option" data-plan="institution">' +
           "<strong>Institution</strong>" +
-          '<span class="plan-price">₹10,000 / month</span>' +
-          "<small>50 credits &middot; 3 free legal consultations &middot; Best for teams</small>" +
+          '<span class="plan-price">₹5,999 / month</span>' +
+          "<small>50 credits &middot; 2 free legal consultations &middot; Best for teams</small>" +
         "</button>" +
       "</div>" +
       '<div class="button-row"><button type="button" id="plan-modal-close" class="btn">Cancel</button></div>' +

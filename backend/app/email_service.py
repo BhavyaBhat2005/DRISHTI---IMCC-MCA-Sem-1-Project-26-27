@@ -481,3 +481,107 @@ def send_payment_receipt_email(
     except Exception as exc:
         logger.warning("Receipt email to %s failed: %s", receiver_email, exc)
         return False
+
+
+def send_payment_failed_email(
+    receiver_email: str,
+    user_name: str,
+    plan_name: str = "",
+    amount_inr: float = 0,
+) -> bool:
+    """Notify the user that a subscription payment attempt failed. Never raises."""
+    name = (user_name or "").strip() or "there"
+    safe_name = escape(name)
+    plan_text = f" for the {escape(plan_name.title())} plan" if plan_name else ""
+    amount_text = f" of ₹{float(amount_inr or 0):,.2f}" if amount_inr else ""
+
+    text_body = (
+        f"Hello {name},\n\n"
+        f"Your recent DRISHTI payment{amount_text}{(' for ' + plan_name.title() + ' plan') if plan_name else ''} could not be completed. "
+        "No amount has been charged.\n\n"
+        "You can retry anytime from your dashboard under Plan & Credits. If you believe this is a mistake, "
+        "please contact privacy.drishti@gmail.com.\n\n"
+        "Regards,\nDRISHTI Team\n"
+    )
+
+    html_body = _base_html(
+        "Payment Failed",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 12px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          Your recent DRISHTI payment{amount_text}{plan_text} could not be completed.
+          <b>No amount has been charged.</b>
+        </p>
+        <p style="margin:0 0 12px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          You can retry anytime from your dashboard under <b>Plan &amp; credits</b>.
+          If you believe this is a mistake, please contact
+          <a href="https://mail.google.com/mail/?view=cm&amp;to=privacy.drishti@gmail.com" style="color:#122a4b;">privacy.drishti@gmail.com</a>.
+        </p>
+        """,
+    )
+
+    try:
+        _send_message(
+            receiver_email,
+            "DRISHTI Payment Failed — No amount charged",
+            text_body,
+            html_body,
+        )
+        return True
+    except Exception as exc:
+        logger.warning("Payment-failed email to %s failed: %s", receiver_email, exc)
+        return False
+
+
+def send_subscription_reminder_email(
+    receiver_email: str,
+    user_name: str,
+    plan_name: str,
+    expires_at: str,
+    days_left: int,
+) -> bool:
+    """Remind the user their subscription expires soon. Never raises."""
+    name = (user_name or "").strip() or "there"
+    safe_name = escape(name)
+    plan = escape((plan_name or "").title())
+    when = escape(expires_at or "")
+
+    text_body = (
+        f"Hello {name},\n\n"
+        f"Your DRISHTI {plan_name.title() if plan_name else ''} plan expires in {days_left} day(s) ({when}). "
+        "Renew before it expires to keep your credits and legal consultation benefits active.\n\n"
+        "Renew anytime from your dashboard under Plan & Credits. Plans are valid for 30 days per payment; "
+        "all sales are final.\n\n"
+        "Regards,\nDRISHTI Team\n"
+    )
+
+    html_body = _base_html(
+        "Subscription Expiring Soon",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <div style="background:#fff8ec;border:1px solid #f0dfc0;border-radius:8px;padding:12px 14px;margin:0 0 14px 0;">
+          <p style="margin:0;font-size:13px;color:#6b5320;line-height:1.6;">
+            Your <b>{plan}</b> plan expires in <b>{days_left} day(s)</b> ({when}).
+          </p>
+        </div>
+        <p style="margin:0 0 12px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          Renew before it expires to keep your credits and legal consultation benefits active.
+          Go to your dashboard and open <b>Plan &amp; credits</b> to renew.
+        </p>
+        <p style="margin:0;font-size:12px;color:#5b6b82;">
+          Plans are valid for 30 days per payment. All sales are final.
+        </p>
+        """,
+    )
+
+    try:
+        _send_message(
+            receiver_email,
+            f"DRISHTI Plan Expiring in {days_left} Day(s)",
+            text_body,
+            html_body,
+        )
+        return True
+    except Exception as exc:
+        logger.warning("Reminder email to %s failed: %s", receiver_email, exc)
+        return False

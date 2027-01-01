@@ -5,8 +5,8 @@ Model:
   - Every user gets FREE_CREDITS credits at signup (ledger reason 'signup_grant').
     Credits are spent 1-per-action: compliance report today, AI usage later.
   - When credits run out, the user must subscribe:
-      premium      ₹5,000 / month  -> 25 credits, 1 free legal consultation
-      institution  ₹10,000 / month -> 50 credits, 3 free legal consultations
+      premium      ₹2,999 / month  -> 25 credits, 1 free legal consultation
+      institution  ₹5,999 / month -> 50 credits, 2 free legal consultations
   - Legal consultations are for paid subscribers only. Consultations beyond the
     plan allowance are charged per advisor experience tier:
       1-5 yrs  -> ₹1,000 | 5-10 yrs -> ₹3,000 | 10-15+ yrs -> ₹5,000
@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -32,26 +33,30 @@ from pydantic import BaseModel
 
 from app.auth import get_current_payload
 from app.database import get_connection
-from app.email_service import send_payment_receipt_email
+from app.email_service import (
+    send_payment_failed_email,
+    send_payment_receipt_email,
+    send_subscription_reminder_email,
+)
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix = "/payments", tags = ["payments"])
 
-FREE_CREDITS = 4
+FREE_CREDITS = 2
 ASSESSMENT_CREDIT_COST = 1
 
 PLANS = {
     "premium": {
-        "price_inr": 5000,
+        "price_inr": 2999,
         "credits": 25,
         "consultations": 1,
         "duration_days": 30,
     },
     "institution": {
-        "price_inr": 10000,
+        "price_inr": 5999,
         "credits": 50,
-        "consultations": 3,
+        "consultations": 2,
         "duration_days": 30,
     },
 }
@@ -488,6 +493,37 @@ def _plan_credits(plan: Optional[str]) -> int:
     return PLANS.get((plan or "premium").lower(), PLANS["premium"])["credits"]
 
 
+def _dispatch_payment_failed_email(order_id: str) -> None:
+    """Email the order owner that their payment attempt failed. Never blocks the webhook."""
+    def _work():
+        try:
+            with get_connection() as connection:
+                with connection.cursor(row_factory=dict_row) as cursor:
+                    cursor.execute(
+                        """
+                        SELECT p.plan, p.amount, u.email, u.full_name
+                        FROM payments p
+                        JOIN users u ON u.user_id = p.user_id
+                        WHERE p.razorpay_order_id = %s
+                        ORDER BY p.created_at DESC
+                        LIMIT 1
+                        """,
+                        (order_id,),
+                    )
+                    row = cursor.fetchone()
+            if row and row.get("email"):
+                send_payment_failed_email(
+                    row["email"],
+                    row.get("full_name") or "",
+                    plan_name=row.get("plan") or "",
+                    amount_inr=float(row.get("amount") or 0),
+                )
+        except Exception as exc:
+            logger.warning("Payment-failed email dispatch failed for order %s: %s", order_id, exc)
+
+    threading.Thread(target=_work, daemon=True).start()
+
+
 def _receipt_dict(row: dict) -> dict:
     plan = (row.get("plan") or "").lower() or None
     created = row.get("created_at")
@@ -583,9 +619,17 @@ async def razorpay_webhook(request: Request):
         webhook_method, webhook_method_info = _method_fields(payment_entity)
         payer_email = payment_entity.get("email") or None
         payer_phone = _payer_phone(payment_entity.get("contact"))
+    elif event_type == "payment.failed":
+        entity = (payload.get("payment") or {}).get("entity") or {}
+        order_id = entity.get("order_id")
 
     if not order_id:
         return {"status": "ignored", "event": event_type}
+
+    if event_type == "payment.failed":
+        # Notify the user; leave the order pending so a retry can still succeed.
+        _dispatch_payment_failed_email(order_id)
+        return {"status": "notified", "event": event_type}
 
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
@@ -782,3 +826,59 @@ def cancel_subscription(payload: dict = Depends(get_current_payload)):
             "expires_at": cancelled["expires_at"].isoformat() if cancelled.get("expires_at") else None,
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# Subscription expiry reminders
+# ---------------------------------------------------------------------------
+
+REMINDER_DAYS_BEFORE = 3
+
+
+def _send_expiry_reminders() -> None:
+    """Email users whose active subscription expires within REMINDER_DAYS_BEFORE days."""
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT s.id, s.plan, s.expires_at, u.email, u.full_name
+                FROM subscriptions s
+                JOIN users u ON u.user_id = s.user_id
+                WHERE s.status = 'active'
+                  AND s.expires_at > NOW()
+                  AND s.expires_at <= NOW() + (%s || ' days')::interval
+                  AND s.expiry_reminder_sent_at IS NULL
+                """,
+                (REMINDER_DAYS_BEFORE,),
+            )
+            rows = cursor.fetchall()
+            for row in rows:
+                expires_at = row.get("expires_at")
+                days_left = max(1, (expires_at.date() - datetime.now(timezone.utc).date()).days) if expires_at else REMINDER_DAYS_BEFORE
+                sent = send_subscription_reminder_email(
+                    row["email"],
+                    row.get("full_name") or "",
+                    plan_name=row.get("plan") or "",
+                    expires_at=expires_at.strftime("%d %b %Y") if expires_at else "",
+                    days_left=days_left,
+                )
+                if sent:
+                    cursor.execute(
+                        "UPDATE subscriptions SET expiry_reminder_sent_at = NOW() WHERE id = %s",
+                        (row["id"],),
+                    )
+
+
+def _expiry_reminder_loop() -> None:
+    # First sweep shortly after boot, then hourly.
+    time.sleep(120)
+    while True:
+        try:
+            _send_expiry_reminders()
+        except Exception as exc:
+            logger.warning("Expiry reminder sweep failed: %s", exc)
+        time.sleep(3600)
+
+
+def start_expiry_reminder_loop() -> None:
+    threading.Thread(target=_expiry_reminder_loop, daemon=True).start()

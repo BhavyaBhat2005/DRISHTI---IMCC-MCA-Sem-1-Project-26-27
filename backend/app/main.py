@@ -40,6 +40,7 @@ from app.payments import (
     grant_signup_credits,
     router as payments_router,
     spend_credit,
+    start_expiry_reminder_loop,
 )
 from app.report_pdf import generate_assessment_pdf_bytes
 from app.schemas import (
@@ -117,6 +118,7 @@ def _ensure_admin_account() -> None:
 @app.on_event("startup")
 def _startup_seed_admin() -> None:
     _ensure_admin_account()
+    start_expiry_reminder_loop()
 
 app.add_middleware(
     CORSMiddleware,
