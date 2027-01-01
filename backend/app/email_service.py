@@ -415,31 +415,46 @@ def send_payment_receipt_email(
     def inr(amount_rupees) -> str:
         return f"₹{float(amount_rupees or 0):,.2f}"
 
+    is_consult = (receipt.get("kind") or "subscription") == "consultation"
+    item_label = receipt.get("plan_name") or (receipt.get("plan") or "-").title() or "-"
+
     rows = [
         ("Receipt No.", receipt.get("receipt_no") or "-"),
         ("Date", receipt.get("paid_at") or receipt.get("created_at") or "-"),
-        ("Plan", (receipt.get("plan") or "-").title()),
+        ("Item", item_label),
         ("Amount Paid", inr(receipt.get("amount") or 0)),
-        ("Credits Added", str(receipt.get("credits") or "-")),
+    ]
+    if not is_consult:
+        rows.append(("Credits Added", str(receipt.get("credits") or "-")))
+    rows += [
         ("Payment Method", (receipt.get("payment_method") or "Online").replace("_", " ").title()),
         ("Transaction ID", receipt.get("razorpay_payment_id") or "-"),
         ("Order ID", receipt.get("razorpay_order_id") or "-"),
     ]
 
+    what_text = "legal consultation" if is_consult else "subscription"
+    closing_text = (
+        "Your consultation request has been sent to the advisor."
+        if is_consult else
+        "Your subscription is now active. You can view this receipt anytime under Plan & Credits on your dashboard."
+    )
     text_lines = [
         f"Receipt No.: {receipt.get('receipt_no') or '-'}",
         f"Date: {receipt.get('paid_at') or receipt.get('created_at') or '-'}",
-        f"Plan: {(receipt.get('plan') or '-').title()}",
+        f"Item: {item_label}",
         f"Amount Paid: {inr(receipt.get('amount') or 0)}",
-        f"Credits Added: {receipt.get('credits') or '-'}",
+    ]
+    if not is_consult:
+        text_lines.append(f"Credits Added: {receipt.get('credits') or '-'}")
+    text_lines += [
         f"Payment Method: {(receipt.get('payment_method') or 'Online').replace('_', ' ').title()}",
         f"Transaction ID: {receipt.get('razorpay_payment_id') or '-'}",
         "",
-        "Your subscription is now active. You can view this receipt anytime under Plan & Credits on your dashboard.",
+        closing_text,
     ]
     text_body = (
         f"Hello {name},\n\n"
-        "Thank you for your payment. Your DRISHTI subscription receipt is below.\n\n"
+        f"Thank you for your payment. Your DRISHTI {what_text} receipt is below.\n\n"
         + "\n".join(text_lines)
         + "\n\nRegards,\nDRISHTI Team\n"
     )
@@ -458,14 +473,13 @@ def send_payment_receipt_email(
         f"""
         <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
         <p style="margin:0 0 16px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
-          Thank you for your payment. Your DRISHTI subscription receipt is below.
+          f"Thank you for your payment. Your DRISHTI {what_text} receipt is below.
         </p>
         <table style="width:100%;border-collapse:collapse;background:#f4f7fb;border:1px solid #d9e0ea;margin:0 0 16px 0;">
           {table_rows}
         </table>
         <p style="margin:0;font-size:12px;color:#5b6b82;">
-          Your subscription is now active. You can view this receipt anytime under
-          <b>Plan &amp; credits</b> on your dashboard.
+          {escape(closing_text)}
         </p>
         """,
     )
@@ -584,4 +598,253 @@ def send_subscription_reminder_email(
         return True
     except Exception as exc:
         logger.warning("Reminder email to %s failed: %s", receiver_email, exc)
+        return False
+
+
+def send_consultation_requested_email(
+    receiver_email: str,
+    receiver_name: str,
+    assessment_name: str,
+    advisor_name: str,
+    scheduled_at: str = "",
+    time_slot: str = "",
+) -> bool:
+    """Confirm to the user that their consultation request was received."""
+    name = (receiver_name or "").strip() or "there"
+    safe_name = escape(name)
+
+    when_bits = " ".join(b for b in [scheduled_at, time_slot] if b)
+    when_html = f"<b>{escape(when_bits)}</b>" if when_bits else "to be confirmed by your advisor"
+
+    text_body = (
+        f"Hello {name},\n\n"
+        "Your consultation request has been received.\n\n"
+        f"Assessment: {assessment_name}\n"
+        f"Advisor: {advisor_name}\n"
+        f"Preferred time: {when_bits or 'to be confirmed'}\n\n"
+        "Your advisor will review the request and confirm a schedule. You will get an email when the status changes.\n\n"
+        "Regards,\nDRISHTI Team\n"
+    )
+
+    html_body = _base_html(
+        "Consultation Request Received",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 14px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          Your consultation request has been received.
+        </p>
+        <table style="width:100%;border-collapse:collapse;background:#f4f7fb;border:1px solid #d9e0ea;margin:0 0 14px 0;">
+          <tr><td style="padding:9px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #e6ebf2;">Assessment</td>
+              <td style="padding:9px 14px;font-size:12px;color:#162d4c;text-align:right;border-top:1px solid #e6ebf2;"><b>{escape(assessment_name)}</b></td></tr>
+          <tr><td style="padding:9px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #e6ebf2;">Advisor</td>
+              <td style="padding:9px 14px;font-size:12px;color:#162d4c;text-align:right;border-top:1px solid #e6ebf2;"><b>{escape(advisor_name)}</b></td></tr>
+          <tr><td style="padding:9px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #e6ebf2;">Preferred time</td>
+              <td style="padding:9px 14px;font-size:12px;color:#162d4c;text-align:right;border-top:1px solid #e6ebf2;"><b>{when_html}</b></td></tr>
+        </table>
+        <p style="margin:0;font-size:12px;color:#5b6b82;">
+          Your advisor will review the request and confirm a schedule. You will get an email when the status changes.
+        </p>
+        """,
+    )
+
+    try:
+        _send_message(receiver_email, "DRISHTI Consultation Request Received", text_body, html_body)
+        return True
+    except Exception as exc:
+        logger.warning("Consultation-request email to %s failed: %s", receiver_email, exc)
+        return False
+
+
+def send_consultation_advisor_email(
+    receiver_email: str,
+    receiver_name: str,
+    client_name: str,
+    assessment_name: str,
+    query: str,
+) -> bool:
+    """Notify the advisor that a new consultation request needs review."""
+    name = (receiver_name or "").strip() or "there"
+    safe_name = escape(name)
+
+    text_body = (
+        f"Hello {name},\n\n"
+        "You have a new consultation request on DRISHTI.\n\n"
+        f"Client: {client_name}\n"
+        f"Assessment: {assessment_name}\n"
+        f"Query: {query}\n\n"
+        "Log in to your legal advisor dashboard to review and respond.\n\n"
+        "Regards,\nDRISHTI Team\n"
+    )
+
+    html_body = _base_html(
+        "New Consultation Request",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 14px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          You have a new consultation request on DRISHTI.
+        </p>
+        <table style="width:100%;border-collapse:collapse;background:#f4f7fb;border:1px solid #d9e0ea;margin:0 0 14px 0;">
+          <tr><td style="padding:9px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #e6ebf2;">Client</td>
+              <td style="padding:9px 14px;font-size:12px;color:#162d4c;text-align:right;border-top:1px solid #e6ebf2;"><b>{escape(client_name)}</b></td></tr>
+          <tr><td style="padding:9px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #e6ebf2;">Assessment</td>
+              <td style="padding:9px 14px;font-size:12px;color:#162d4c;text-align:right;border-top:1px solid #e6ebf2;"><b>{escape(assessment_name)}</b></td></tr>
+        </table>
+        <div style="background:#f4f7fb;border:1px solid #d9e0ea;border-radius:8px;padding:12px 14px;margin:0 0 14px 0;">
+          <p style="margin:0 0 4px 0;font-size:11px;color:#5b6b82;text-transform:uppercase;letter-spacing:0.04em;">Client query</p>
+          <p style="margin:0;font-size:13px;color:#1b2636;line-height:1.6;">{escape(query)}</p>
+        </div>
+        <p style="margin:0;font-size:12px;color:#5b6b82;">
+          Log in to your legal advisor dashboard to review and respond.
+        </p>
+        """,
+    )
+
+    try:
+        _send_message(receiver_email, "DRISHTI New Consultation Request", text_body, html_body)
+        return True
+    except Exception as exc:
+        logger.warning("Advisor notification email to %s failed: %s", receiver_email, exc)
+        return False
+
+
+def send_consultation_update_email(
+    receiver_email: str,
+    receiver_name: str,
+    assessment_name: str,
+    status: str,
+    advisor_name: str = "",
+    advisor_response: str = "",
+    scheduled_at: str = "",
+    time_slot: str = "",
+    meeting_link: str = "",
+) -> bool:
+    """Tell the user their consultation status changed (scheduled/completed/cancelled)."""
+    name = (receiver_name or "").strip() or "there"
+    safe_name = escape(name)
+    status_label = (status or "").replace("_", " ").title()
+    when_bits = " ".join(b for b in [scheduled_at, time_slot] if b)
+
+    status_messages = {
+        "scheduled": "Your consultation has been scheduled.",
+        "completed": "Your consultation has been marked complete.",
+        "cancelled": "Your consultation has been cancelled.",
+        "requested": "Your consultation request was updated.",
+    }
+    headline = status_messages.get(status, f"Your consultation status is now {status_label}.")
+
+    rows = [("Assessment", assessment_name), ("Status", status_label)]
+    if advisor_name:
+        rows.append(("Advisor", advisor_name))
+    if when_bits:
+        rows.append(("Schedule", when_bits))
+    if meeting_link:
+        rows.append(("Meeting link", meeting_link))
+    table_rows = "".join(
+        f"""
+        <tr>
+          <td style="padding:9px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #e6ebf2;">{escape(label)}</td>
+          <td style="padding:9px 14px;font-size:12px;color:#162d4c;text-align:right;border-top:1px solid #e6ebf2;"><b>{escape(str(value))}</b></td>
+        </tr>"""
+        for label, value in rows
+    )
+
+    response_html = ""
+    if advisor_response:
+        response_html = (
+            '<div style="background:#f4f7fb;border:1px solid #d9e0ea;border-radius:8px;padding:12px 14px;margin:0 0 14px 0;">'
+            '<p style="margin:0 0 4px 0;font-size:11px;color:#5b6b82;text-transform:uppercase;letter-spacing:0.04em;">Advisor note</p>'
+            f'<p style="margin:0;font-size:13px;color:#1b2636;line-height:1.6;">{escape(advisor_response)}</p></div>'
+        )
+
+    text_lines = [f"{label}: {value}" for label, value in rows]
+    if advisor_response:
+        text_lines += ["", "Advisor note:", advisor_response]
+    text_body = (
+        f"Hello {name},\n\n{headline}\n\n" + "\n".join(text_lines) +
+        "\n\nRegards,\nDRISHTI Team\n"
+    )
+
+    html_body = _base_html(
+        f"Consultation {status_label}",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 14px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">{escape(headline)}</p>
+        <table style="width:100%;border-collapse:collapse;background:#f4f7fb;border:1px solid #d9e0ea;margin:0 0 14px 0;">
+          {table_rows}
+        </table>
+        {response_html}
+        """,
+    )
+
+    try:
+        _send_message(receiver_email, f"DRISHTI Consultation {status_label}", text_body, html_body)
+        return True
+    except Exception as exc:
+        logger.warning("Consultation-update email to %s failed: %s", receiver_email, exc)
+        return False
+
+
+
+def send_consultation_reschedule_email(
+    receiver_email: str,
+    receiver_name: str,
+    assessment_name: str,
+    advisor_name: str,
+    new_schedule: str,
+    time_slot: str = "",
+    meeting_link: str = "",
+) -> bool:
+    """Tell the user their advisor proposed a new consultation time."""
+    name = (receiver_name or "").strip() or "there"
+    safe_name = escape(name)
+    when_bits = " ".join(b for b in [new_schedule, time_slot] if b)
+
+    rows = [
+        ("Assessment", assessment_name),
+        ("Advisor", advisor_name or "-"),
+        ("Proposed time", when_bits or "To be confirmed"),
+    ]
+    if meeting_link:
+        rows.append(("Meeting link", meeting_link))
+    table_rows = "".join(
+        f"""
+        <tr>
+          <td style="padding:9px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #e6ebf2;">{escape(label)}</td>
+          <td style="padding:9px 14px;font-size:12px;color:#162d4c;text-align:right;border-top:1px solid #e6ebf2;"><b>{escape(str(value))}</b></td>
+        </tr>"""
+        for label, value in rows
+    )
+
+    text_lines = [f"{label}: {value}" for label, value in rows]
+    text_body = (
+        f"Hello {name},\n\n"
+        f"{advisor_name or 'Your advisor'} has proposed a new time for your consultation on {assessment_name}.\n\n"
+        + "\n".join(text_lines)
+        + "\n\nLog in to DRISHTI to accept or decline the proposed slot.\n\n"
+        "Regards,\nDRISHTI Team\n"
+    )
+
+    html_body = _base_html(
+        "Consultation Reschedule Proposed",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 14px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          <b>{escape(advisor_name or 'Your advisor')}</b> has proposed a new time for your
+          consultation on <b>{escape(assessment_name)}</b>. Please accept or decline it from
+          your consultation history.
+        </p>
+        <table style="width:100%;border-collapse:collapse;background:#f4f7fb;border:1px solid #d9e0ea;margin:0 0 14px 0;">
+          {table_rows}
+        </table>
+        <p style="margin:0;font-size:12px;color:#5b6b82;">
+          If your advisor has rescheduled more than once, you may cancel with a full refund.
+        </p>
+        """,
+    )
+
+    try:
+        _send_message(receiver_email, "DRISHTI Consultation Reschedule Proposed", text_body, html_body)
+        return True
+    except Exception as exc:
+        logger.warning("Reschedule email to %s failed: %s", receiver_email, exc)
         return False

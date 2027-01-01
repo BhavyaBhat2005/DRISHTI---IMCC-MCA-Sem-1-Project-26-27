@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS legal_advisor_profiles (
     user_id           BIGINT PRIMARY KEY REFERENCES users (user_id) ON DELETE CASCADE,
     bar_id            VARCHAR(100) NOT NULL UNIQUE,
     specialization    VARCHAR(150),
+    experience_years  INTEGER CHECK (experience_years IS NULL OR experience_years >= 0),
     consultation_fee  NUMERIC(10, 2) CHECK (consultation_fee IS NULL OR consultation_fee >= 0),
     is_verified       BOOLEAN NOT NULL DEFAULT FALSE,
     created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -176,17 +177,45 @@ CREATE TABLE IF NOT EXISTS feature_assessment_requirements (
 -- 6. PAYMENTS & LEGAL CONSULTATIONS
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS payments (
-    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id     BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
-    amount      NUMERIC(10, 2) CHECK (amount IS NULL OR amount >= 0),
-    status      VARCHAR(30) NOT NULL DEFAULT 'pending'
-                CHECK (status IN ('pending', 'paid', 'failed', 'refunded')),
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    payer_email VARCHAR(255),
-    payer_phone VARCHAR(20)
+    id                   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id              BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    amount               NUMERIC(10, 2) CHECK (amount IS NULL OR amount >= 0),
+    status               VARCHAR(30) NOT NULL DEFAULT 'pending'
+                         CHECK (status IN ('pending', 'paid', 'failed', 'refunded')),
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    razorpay_order_id    VARCHAR(100),
+    razorpay_payment_id  VARCHAR(100),
+    assessment_id        BIGINT REFERENCES assessments (id) ON DELETE SET NULL,
+    kind                 VARCHAR(30) NOT NULL DEFAULT 'subscription',  -- 'subscription' | 'consultation'
+    plan                 VARCHAR(30),
+    payment_method       VARCHAR(50),
+    payment_method_info  TEXT,
+    receipt_no           VARCHAR(30),
+    payer_email          VARCHAR(255),
+    payer_phone          VARCHAR(20)
 );
 
 CREATE INDEX IF NOT EXISTS idx_payments_user_id ON payments (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_razorpay_order_id
+    ON payments (razorpay_order_id) WHERE razorpay_order_id IS NOT NULL;
+
+-- Advisor bookable slots. status: available -> held (requested) -> booked
+-- (scheduled/confirmed); released back to 'available' on cancel/reschedule.
+CREATE TABLE IF NOT EXISTS advisor_slots (
+    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    advisor_id      BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    slot_date       DATE NOT NULL,
+    start_time      VARCHAR(5) NOT NULL,
+    end_time        VARCHAR(5) NOT NULL,
+    status          VARCHAR(20) NOT NULL DEFAULT 'available'
+                    CHECK (status IN ('available', 'held', 'booked')),
+    consultation_id BIGINT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (advisor_id, slot_date, start_time)
+);
+
+CREATE INDEX IF NOT EXISTS idx_advisor_slots_advisor ON advisor_slots (advisor_id, slot_date);
+CREATE INDEX IF NOT EXISTS idx_advisor_slots_status ON advisor_slots (status);
 
 -- ERD: USER (1:N) CONSULTATION ("REQUESTS")
 --      PAYMENT (1:N) CONSULTATION
@@ -195,19 +224,43 @@ CREATE TABLE IF NOT EXISTS consultations (
     id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id           BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
     advisor_id        BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+    assessment_id     BIGINT REFERENCES assessments (id) ON DELETE SET NULL,
     findings_id       BIGINT REFERENCES findings (id) ON DELETE SET NULL,
     payment_id        BIGINT REFERENCES payments (id) ON DELETE SET NULL,
+    query             TEXT,
     scheduled_at      TIMESTAMPTZ,
+    timezone          VARCHAR(60) DEFAULT 'Asia/Kolkata',
+    time_slot         VARCHAR(50),
     fee_amount        NUMERIC(10, 2) CHECK (fee_amount IS NULL OR fee_amount >= 0),
+    paid_amount       NUMERIC(10, 2) CHECK (paid_amount IS NULL OR paid_amount >= 0),
     status            VARCHAR(30) NOT NULL DEFAULT 'requested'
-                      CHECK (status IN ('requested', 'scheduled', 'completed', 'cancelled')),
+                      CHECK (status IN ('awaiting_payment', 'requested', 'scheduled', 'completed', 'cancelled')),
     advisor_response  TEXT,
+    meeting_link      TEXT,
+    cancelled_reason  TEXT,
+    slot_id           BIGINT REFERENCES advisor_slots (id) ON DELETE SET NULL,
+    reschedule_count  INTEGER NOT NULL DEFAULT 0,
+    refund_amount     NUMERIC(10, 2),
+    pending_slot_id   BIGINT,
+    pending_scheduled_at TIMESTAMPTZ,
+    pending_time_slot VARCHAR(50),
+    pending_timezone  VARCHAR(60),
+    reschedule_requested_by VARCHAR(10),
+    reschedule_fee_payment_id BIGINT REFERENCES payments (id) ON DELETE SET NULL,
+    responded_at      TIMESTAMPTZ,
+    completed_at      TIMESTAMPTZ,
+    cancelled_at      TIMESTAMPTZ,
     created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_consultations_user_id ON consultations (user_id);
 CREATE INDEX IF NOT EXISTS idx_consultations_advisor_id ON consultations (advisor_id);
 CREATE INDEX IF NOT EXISTS idx_consultations_status ON consultations (status);
+
+-- Deferred FK (circular reference with consultations.slot_id)
+ALTER TABLE advisor_slots
+    ADD CONSTRAINT advisor_slots_consultation_id_fkey
+    FOREIGN KEY (consultation_id) REFERENCES consultations (id) ON DELETE SET NULL;
 
 -- ============================================================================
 -- 7. SUPPORT TICKETS

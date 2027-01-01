@@ -65,10 +65,10 @@ PLANS = {
 def consultation_price_inr(experience_years: Optional[int]) -> int:
     years = experience_years if experience_years is not None else 0
     if years <= 5:
-        return 1000
+        return 1599
     if years <= 10:
-        return 3000
-    return 5000
+        return 2599
+    return 4599
 
 RAZORPAY_API = "https://api.razorpay.com/v1"
 
@@ -207,6 +207,50 @@ def has_active_subscription(user_id: int) -> bool:
             return active_subscription(cursor, user_id) is not None
 
 
+def _create_razorpay_order(amount_paise: int, receipt: str, notes: dict) -> dict:
+    """Create a Razorpay order. Raises HTTPException on failure."""
+    key_id, key_secret = _razorpay_keys()
+    if not key_id or not key_secret:
+        raise HTTPException(
+            status_code=503,
+            detail="Online payments are not configured yet. Please contact support.",
+        )
+    try:
+        resp = requests.post(
+            f"{RAZORPAY_API}/orders",
+            auth=(key_id, key_secret),
+            json={
+                "amount": amount_paise,
+                "currency": "INR",
+                "receipt": receipt,
+                "notes": notes,
+            },
+            timeout=20,
+        )
+        resp.raise_for_status()
+        return resp.json()
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"Could not create payment order: {exc}")
+
+
+def _razorpay_refund(razorpay_payment_id: str, amount_paise: Optional[int] = None) -> bool:
+    """Issue a Razorpay refund (full amount when amount_paise is None). Never raises."""
+    key_id, key_secret = _razorpay_keys()
+    if not key_id or not key_secret or not razorpay_payment_id:
+        return False
+    try:
+        payload = {"amount": amount_paise} if amount_paise else {}
+        resp = requests.post(
+            f"{RAZORPAY_API}/payments/{razorpay_payment_id}/refund",
+            auth=(key_id, key_secret),
+            json=payload,
+            timeout=20,
+        )
+        return resp.ok
+    except requests.RequestException:
+        return False
+
+
 class CreateOrderRequest(BaseModel):
     plan: str
 
@@ -235,9 +279,9 @@ def payment_config(payload: dict = Depends(get_current_payload)):
             for name, p in PLANS.items()
         },
         "legal_consultation_prices": {
-            "1-5 years": consultation_price_inr(3),
-            "5-10 years": consultation_price_inr(7),
-            "10-15+ years": consultation_price_inr(12),
+            "0-5 years": 1599,
+            "6-10 years": 2599,
+            "10+ years": 4599,
         },
         "configured": payments_configured(),
     }
@@ -284,33 +328,15 @@ def create_order(
     if plan not in PLANS:
         raise HTTPException(status_code=400, detail="Invalid plan. Choose 'premium' or 'institution'.")
 
-    key_id, key_secret = _razorpay_keys()
-    if not key_id or not key_secret:
-        raise HTTPException(
-            status_code=503,
-            detail="Online payments are not configured yet. Please contact support.",
-        )
-
     user_id = int(payload.get("sub"))
     plan_cfg = PLANS[plan]
     receipt = f"drishti_{user_id}_{plan}_{int(datetime.now(timezone.utc).timestamp())}"
 
-    try:
-        resp = requests.post(
-            f"{RAZORPAY_API}/orders",
-            auth=(key_id, key_secret),
-            json={
-                "amount": plan_cfg["price_inr"] * 100,
-                "currency": "INR",
-                "receipt": receipt,
-                "notes": {"user_id": str(user_id), "plan": plan, "product": "drishti_subscription"},
-            },
-            timeout=20,
-        )
-        resp.raise_for_status()
-        order = resp.json()
-    except requests.RequestException as exc:
-        raise HTTPException(status_code=502, detail=f"Could not create payment order: {exc}")
+    order = _create_razorpay_order(
+        plan_cfg["price_inr"] * 100,
+        receipt,
+        {"user_id": str(user_id), "plan": plan, "product": "drishti_subscription"},
+    )
 
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
@@ -376,7 +402,7 @@ def verify_payment(
                 WHERE razorpay_order_id = %s
                   AND user_id = %s
                   AND status IN ('pending', 'failed')
-                RETURNING id, plan
+                RETURNING id, plan, kind, amount
                 """,
                 (
                     data.razorpay_payment_id,
@@ -392,21 +418,93 @@ def verify_payment(
             if not updated:
                 raise HTTPException(status_code=404, detail="Payment order not found")
 
-            plan_cfg, expires_at, receipt_no = _activate_subscription(
-                cursor,
-                user_id=user_id,
-                plan=updated.get("plan"),
-                order_id=data.razorpay_order_id,
-                payment_id=data.razorpay_payment_id,
-                payment_ref_id=updated["id"],
-            )
-            plan = (updated.get("plan") or "premium").lower()
             payment_id = updated["id"]
+            kind = updated.get("kind") or "subscription"
+            consult_ctx = None
+            reschedule_ctx = None
+            plan_cfg = expires_at = receipt_no = plan = None
+            if kind == "consultation":
+                consult_ctx = _activate_consultation_payment(cursor, updated)
+                consult_id = consult_ctx["consultation_id"] if consult_ctx else None
+            elif kind == "consultation_reschedule":
+                reschedule_ctx = _activate_reschedule_payment(cursor, updated)
+                consult_id = reschedule_ctx["consultation_id"] if reschedule_ctx else None
+            else:
+                plan_cfg, expires_at, receipt_no = _activate_subscription(
+                    cursor,
+                    user_id=user_id,
+                    plan=updated.get("plan"),
+                    order_id=data.razorpay_order_id,
+                    payment_id=data.razorpay_payment_id,
+                    payment_ref_id=updated["id"],
+                )
+                plan = (updated.get("plan") or "premium").lower()
+                consult_id = None
 
-    _dispatch_receipt_email(user_id, payment_id)
+    refunded = bool(
+        (consult_ctx and consult_ctx.get("refunded"))
+        or (reschedule_ctx and (reschedule_ctx.get("refunded") or reschedule_ctx.get("slot_taken")))
+    )
+    if not refunded:
+        _dispatch_receipt_email(user_id, payment_id)
+    if consult_ctx:
+        if consult_ctx.get("refunded"):
+            _dispatch_consultation_refund_email(consult_ctx)
+        else:
+            _dispatch_consultation_paid_emails(consult_ctx)
+    if reschedule_ctx:
+        if reschedule_ctx.get("refunded") or reschedule_ctx.get("slot_taken"):
+            _dispatch_reschedule_refund_email(reschedule_ctx)
+        else:
+            _dispatch_reschedule_paid_email(reschedule_ctx)
+
+    if consult_ctx is not None and consult_ctx.get("refunded"):
+        return {
+            "message": "This consultation was cancelled — your payment has been refunded.",
+            "kind": "consultation",
+            "consultation_id": consult_ctx["consultation_id"],
+            "refunded": True,
+            "payment_id": payment_id,
+            "payer_email": payer_email,
+            "payer_phone": payer_phone,
+        }
+
+    if reschedule_ctx is not None and (reschedule_ctx.get("refunded") or reschedule_ctx.get("slot_taken")):
+        return {
+            "message": "The requested slot was no longer available — your reschedule fee has been refunded.",
+            "kind": "consultation_reschedule",
+            "consultation_id": reschedule_ctx["consultation_id"],
+            "refunded": True,
+            "payment_id": payment_id,
+            "payer_email": payer_email,
+            "payer_phone": payer_phone,
+        }
+
+    if consult_ctx is not None:
+        return {
+            "message": "Consultation payment received — your request is now with the advisor.",
+            "kind": "consultation",
+            "consultation_id": consult_id,
+            "payment_id": payment_id,
+            "amount": float(updated["amount"]) if updated.get("amount") is not None else None,
+            "payer_email": payer_email,
+            "payer_phone": payer_phone,
+        }
+
+    if reschedule_ctx is not None:
+        return {
+            "message": "Reschedule fee paid — your consultation has been moved to the new slot.",
+            "kind": "consultation_reschedule",
+            "consultation_id": consult_id,
+            "payment_id": payment_id,
+            "amount": float(updated["amount"]) if updated.get("amount") is not None else None,
+            "payer_email": payer_email,
+            "payer_phone": payer_phone,
+        }
 
     return {
         "message": f"{plan.title()} plan activated — {plan_cfg['credits']} credits added.",
+        "kind": "subscription",
         "plan": plan,
         "credits_added": plan_cfg["credits"],
         "consultations_allowance": plan_cfg["consultations"],
@@ -489,6 +587,340 @@ def _activate_subscription(
     return plan_cfg, expires_at, receipt_no
 
 
+def _activate_consultation_payment(cursor, payment_row: dict) -> Optional[dict]:
+    """A paid 'consultation' payment flips its awaiting_payment consultation to
+    'requested'. Must run inside the caller's transaction. Returns context for
+    notification emails, or None if no matching consultation exists."""
+    cursor.execute(
+        """
+        UPDATE consultations
+        SET status = 'requested'
+        WHERE payment_id = %s AND status = 'awaiting_payment'
+        RETURNING id, user_id, advisor_id, assessment_id, query, scheduled_at,
+                  timezone, time_slot, fee_amount
+        """,
+        (payment_row["id"],),
+    )
+    consult = cursor.fetchone()
+    if not consult:
+        # The client may have cancelled while the checkout was still open.
+        # Refund the payment instead of activating a cancelled consultation.
+        cursor.execute(
+            "SELECT razorpay_payment_id FROM payments WHERE id = %s",
+            (payment_row["id"],),
+        )
+        pay = cursor.fetchone() or {}
+        cursor.execute(
+            """
+            SELECT id, user_id, assessment_id FROM consultations
+            WHERE payment_id = %s AND status = 'cancelled'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (payment_row["id"],),
+        )
+        cancelled = cursor.fetchone()
+        if cancelled and pay.get("razorpay_payment_id"):
+            if _razorpay_refund(pay["razorpay_payment_id"]):
+                cursor.execute(
+                    "UPDATE payments SET status = 'refunded' WHERE id = %s",
+                    (payment_row["id"],),
+                )
+                cursor.execute(
+                    "SELECT full_name, email FROM users WHERE user_id = %s",
+                    (cancelled["user_id"],),
+                )
+                client = cursor.fetchone() or {}
+                assessment_name = "General query"
+                if cancelled.get("assessment_id"):
+                    cursor.execute(
+                        "SELECT name FROM assessments WHERE id = %s",
+                        (cancelled["assessment_id"],),
+                    )
+                    a_row = cursor.fetchone()
+                    if a_row:
+                        assessment_name = a_row["name"]
+                return {
+                    "consultation_id": cancelled["id"],
+                    "refunded": True,
+                    "client_email": client.get("email") or "",
+                    "client_name": client.get("full_name") or "",
+                    "assessment_name": assessment_name,
+                    "amount": float(payment_row.get("amount") or 0),
+                }
+        return None
+
+    receipt_no = f"DRI-{datetime.now(timezone.utc).year}-{payment_row['id']:05d}"
+    cursor.execute(
+        "UPDATE payments SET receipt_no = %s WHERE id = %s AND receipt_no IS NULL",
+        (receipt_no, payment_row["id"]),
+    )
+
+    cursor.execute(
+        """
+        SELECT u.full_name, u.email FROM users u WHERE u.user_id = %s
+        """,
+        (consult["user_id"],),
+    )
+    client = cursor.fetchone() or {}
+    advisor = {}
+    if consult.get("advisor_id"):
+        cursor.execute(
+            "SELECT full_name, email FROM users WHERE user_id = %s",
+            (consult["advisor_id"],),
+        )
+        advisor = cursor.fetchone() or {}
+    assessment_name = "General query"
+    if consult.get("assessment_id"):
+        cursor.execute(
+            "SELECT name FROM assessments WHERE id = %s",
+            (consult["assessment_id"],),
+        )
+        a_row = cursor.fetchone()
+        if a_row:
+            assessment_name = a_row["name"]
+
+    sched = consult.get("scheduled_at")
+    return {
+        "consultation_id": consult["id"],
+        "client_email": client.get("email") or "",
+        "client_name": client.get("full_name") or "",
+        "advisor_email": advisor.get("email") or "",
+        "advisor_name": advisor.get("full_name") or "",
+        "assessment_name": assessment_name,
+        "query": consult.get("query") or "",
+        "scheduled_at": sched.strftime("%d %b %Y") if sched else "",
+        "time_slot": consult.get("time_slot") or "",
+        "receipt_no": receipt_no,
+    }
+
+
+def _activate_reschedule_payment(cursor, payment_row: dict) -> Optional[dict]:
+    """A paid 'consultation_reschedule' payment applies the pending reschedule.
+    Must run inside the caller's transaction. Returns email context or None."""
+    cursor.execute(
+        """
+        SELECT id, user_id, advisor_id, assessment_id, slot_id,
+               pending_slot_id, pending_scheduled_at, pending_time_slot,
+               pending_timezone, reschedule_count
+        FROM consultations
+        WHERE reschedule_fee_payment_id = %s
+          AND status = 'scheduled'
+          AND reschedule_requested_by = 'user'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (payment_row["id"],),
+    )
+    consult = cursor.fetchone()
+    if not consult:
+        return None
+
+    new_slot_id = consult.get("pending_slot_id")
+    new_dt = consult.get("pending_scheduled_at")
+    new_slot_label = consult.get("pending_time_slot") or ""
+    new_tz = consult.get("pending_timezone") or "Asia/Kolkata"
+
+    # Release the old slot, occupy the new one. If the pending slot was taken
+    # in the meantime, refund the reschedule fee instead.
+    if new_slot_id:
+        cursor.execute(
+            "SELECT status FROM advisor_slots WHERE id = %s FOR UPDATE",
+            (new_slot_id,),
+        )
+        slot_state = cursor.fetchone()
+        if not slot_state or slot_state["status"] != "available":
+            cursor.execute(
+                "SELECT razorpay_payment_id FROM payments WHERE id = %s",
+                (payment_row["id"],),
+            )
+            pay = cursor.fetchone() or {}
+            refunded = False
+            if pay.get("razorpay_payment_id"):
+                refunded = _razorpay_refund(pay["razorpay_payment_id"])
+            if refunded:
+                cursor.execute(
+                    "UPDATE payments SET status = 'refunded' WHERE id = %s",
+                    (payment_row["id"],),
+                )
+            cursor.execute(
+                """
+                UPDATE consultations
+                SET pending_slot_id = NULL, pending_scheduled_at = NULL,
+                    pending_time_slot = NULL, pending_timezone = NULL,
+                    reschedule_requested_by = NULL,
+                    reschedule_fee_payment_id = NULL
+                WHERE id = %s
+                """,
+                (consult["id"],),
+            )
+            cursor.execute(
+                "SELECT full_name, email FROM users WHERE user_id = %s",
+                (consult["user_id"],),
+            )
+            client = cursor.fetchone() or {}
+            return {
+                "consultation_id": consult["id"],
+                "refunded": refunded,
+                "slot_taken": True,
+                "client_email": client.get("email") or "",
+                "client_name": client.get("full_name") or "",
+                "assessment_name": "General query",
+                "amount": float(payment_row.get("amount") or 0),
+            }
+
+    if consult.get("slot_id"):
+        cursor.execute(
+            "UPDATE advisor_slots SET status='available', consultation_id=NULL WHERE id=%s AND consultation_id=%s",
+            (consult["slot_id"], consult["id"]),
+        )
+    if new_slot_id:
+        cursor.execute(
+            "UPDATE advisor_slots SET status='booked', consultation_id=%s WHERE id=%s",
+            (consult["id"], new_slot_id),
+        )
+
+    cursor.execute(
+        """
+        UPDATE consultations
+        SET scheduled_at = COALESCE(%s, scheduled_at),
+            time_slot = COALESCE(%s, time_slot),
+            timezone = COALESCE(%s, timezone),
+            slot_id = COALESCE(%s, slot_id),
+            reschedule_count = reschedule_count + 1,
+            pending_slot_id = NULL, pending_scheduled_at = NULL,
+            pending_time_slot = NULL, pending_timezone = NULL,
+            reschedule_requested_by = NULL,
+            responded_at = COALESCE(responded_at, NOW())
+        WHERE id = %s
+        """,
+        (new_dt, new_slot_label or None, new_tz, new_slot_id, consult["id"]),
+    )
+
+    receipt_no = f"DRI-{datetime.now(timezone.utc).year}-{payment_row['id']:05d}"
+    cursor.execute(
+        "UPDATE payments SET receipt_no = %s WHERE id = %s AND receipt_no IS NULL",
+        (receipt_no, payment_row["id"]),
+    )
+
+    cursor.execute(
+        "SELECT full_name, email FROM users WHERE user_id = %s",
+        (consult["user_id"],),
+    )
+    client = cursor.fetchone() or {}
+    advisor = {}
+    if consult.get("advisor_id"):
+        cursor.execute(
+            "SELECT full_name, email FROM users WHERE user_id = %s",
+            (consult["advisor_id"],),
+        )
+        advisor = cursor.fetchone() or {}
+    assessment_name = "General query"
+    if consult.get("assessment_id"):
+        cursor.execute(
+            "SELECT name FROM assessments WHERE id = %s",
+            (consult["assessment_id"],),
+        )
+        a_row = cursor.fetchone()
+        if a_row:
+            assessment_name = a_row["name"]
+
+    sched_str = new_dt.strftime("%d %b %Y, %H:%M UTC") if new_dt else ""
+    return {
+        "consultation_id": consult["id"],
+        "client_email": client.get("email") or "",
+        "client_name": client.get("full_name") or "",
+        "advisor_name": advisor.get("full_name") or "",
+        "assessment_name": assessment_name,
+        "scheduled_at": sched_str,
+        "time_slot": new_slot_label,
+        "receipt_no": receipt_no,
+    }
+
+
+def _dispatch_reschedule_refund_email(ctx: dict) -> None:
+    """Reschedule fee refunded because the requested slot was taken."""
+    def _work():
+        try:
+            from app.email_service import send_consultation_update_email
+            send_consultation_update_email(
+                ctx["client_email"], ctx["client_name"], ctx.get("assessment_name") or "General query",
+                "scheduled",
+                advisor_response=(
+                    f"The slot you paid to reschedule to was taken before payment cleared. "
+                    f"₹{ctx.get('amount') or 0:,.2f} has been refunded to your original payment method. "
+                    "Your consultation remains at its original time — please reschedule again."
+                ),
+            )
+        except Exception as exc:
+            logger.warning("Reschedule-refund email failed: %s", exc)
+
+    threading.Thread(target=_work, daemon=True).start()
+
+
+def _dispatch_reschedule_paid_email(ctx: dict) -> None:
+    def _work():
+        try:
+            from app.email_service import send_consultation_update_email
+            send_consultation_update_email(
+                ctx["client_email"], ctx["client_name"], ctx["assessment_name"],
+                "scheduled",
+                advisor_name=ctx["advisor_name"],
+                scheduled_at=ctx["scheduled_at"],
+                time_slot=ctx["time_slot"],
+                advisor_response=(
+                    "Your paid reschedule is confirmed — the consultation has been "
+                    "moved to the new time shown above."
+                ),
+            )
+        except Exception as exc:
+            logger.warning("Reschedule-paid email failed: %s", exc)
+
+    threading.Thread(target=_work, daemon=True).start()
+
+
+def _dispatch_consultation_refund_email(ctx: dict) -> None:
+    """Tell the user their late consultation payment was auto-refunded."""
+    def _work():
+        try:
+            from app.email_service import send_consultation_update_email
+            send_consultation_update_email(
+                ctx["client_email"], ctx["client_name"], ctx["assessment_name"],
+                "cancelled",
+                advisor_response=(
+                    f"Your payment of ₹{ctx.get('amount') or 0:,.2f} arrived after the "
+                    "consultation was cancelled, so it has been refunded to your original "
+                    "payment method. No consultation was booked."
+                ),
+            )
+        except Exception as exc:
+            logger.warning("Consultation-refund email failed: %s", exc)
+
+    threading.Thread(target=_work, daemon=True).start()
+
+
+def _dispatch_consultation_paid_emails(ctx: dict) -> None:
+    """User confirmation + advisor alert after a paid consultation is confirmed."""
+    def _work():
+        try:
+            from app.email_service import (
+                send_consultation_advisor_email,
+                send_consultation_requested_email,
+            )
+            send_consultation_requested_email(
+                ctx["client_email"], ctx["client_name"], ctx["assessment_name"],
+                ctx["advisor_name"], scheduled_at=ctx["scheduled_at"],
+                time_slot=ctx["time_slot"],
+            )
+            send_consultation_advisor_email(
+                ctx["advisor_email"], ctx["advisor_name"],
+                ctx["client_name"] or "A DRISHTI client",
+                ctx["assessment_name"], ctx["query"],
+            )
+        except Exception as exc:
+            logger.warning("Consultation-paid emails failed: %s", exc)
+
+    threading.Thread(target=_work, daemon=True).start()
+
+
 def _plan_credits(plan: Optional[str]) -> int:
     return PLANS.get((plan or "premium").lower(), PLANS["premium"])["credits"]
 
@@ -525,15 +957,17 @@ def _dispatch_payment_failed_email(order_id: str) -> None:
 
 
 def _receipt_dict(row: dict) -> dict:
+    kind = row.get("kind") or "subscription"
     plan = (row.get("plan") or "").lower() or None
     created = row.get("created_at")
     plan_cfg = PLANS.get(plan or "", {})
     return {
         "id": row["id"],
         "receipt_no": row.get("receipt_no"),
-        "kind": row.get("kind") or "subscription",
+        "kind": kind,
         "plan": plan,
-        "plan_name": plan.title() if plan else None,
+        "plan_name": ("Legal Consultation" if kind == "consultation"
+                      else (plan.title() if plan else None)),
         "amount": row.get("amount"),
         "currency": "INR",
         "status": row.get("status"),
@@ -651,7 +1085,7 @@ async def razorpay_webhook(request: Request):
                     payer_phone = COALESCE(%s, payer_phone)
                 WHERE razorpay_order_id = %s
                   AND status IN ('pending', 'failed')
-                RETURNING id, user_id, plan
+                RETURNING id, user_id, plan, kind, amount
                 """,
                 (payment_id, webhook_method, webhook_method_info, payer_email, payer_phone, order_id),
             )
@@ -660,19 +1094,49 @@ async def razorpay_webhook(request: Request):
                 # Already fulfilled (e.g. via /verify) — acknowledge, don't double-grant
                 return {"status": "already_processed", "order_id": order_id}
 
-            _, _, receipt_no = _activate_subscription(
-                cursor,
-                user_id=int(updated["user_id"]),
-                plan=updated.get("plan"),
-                order_id=order_id,
-                payment_id=payment_id or "",
-                payment_ref_id=updated["id"],
-            )
             fulfilled_user_id = int(updated["user_id"])
             fulfilled_payment_id = updated["id"]
+            kind = updated.get("kind") or "subscription"
+            consult_ctx = None
+            reschedule_ctx = None
+            receipt_no = None
+            if kind == "consultation":
+                consult_ctx = _activate_consultation_payment(cursor, updated)
+            elif kind == "consultation_reschedule":
+                reschedule_ctx = _activate_reschedule_payment(cursor, updated)
+            else:
+                _, _, receipt_no = _activate_subscription(
+                    cursor,
+                    user_id=fulfilled_user_id,
+                    plan=updated.get("plan"),
+                    order_id=order_id,
+                    payment_id=payment_id or "",
+                    payment_ref_id=updated["id"],
+                )
 
-    _dispatch_receipt_email(fulfilled_user_id, fulfilled_payment_id)
-    return {"status": "fulfilled", "order_id": order_id, "receipt_no": receipt_no}
+    refunded = bool(
+        (consult_ctx and consult_ctx.get("refunded"))
+        or (reschedule_ctx and (reschedule_ctx.get("refunded") or reschedule_ctx.get("slot_taken")))
+    )
+    if not refunded:
+        _dispatch_receipt_email(fulfilled_user_id, fulfilled_payment_id)
+    if consult_ctx:
+        if consult_ctx.get("refunded"):
+            _dispatch_consultation_refund_email(consult_ctx)
+        else:
+            _dispatch_consultation_paid_emails(consult_ctx)
+    if reschedule_ctx:
+        if reschedule_ctx.get("refunded") or reschedule_ctx.get("slot_taken"):
+            _dispatch_reschedule_refund_email(reschedule_ctx)
+        else:
+            _dispatch_reschedule_paid_email(reschedule_ctx)
+    return {
+        "status": "fulfilled",
+        "order_id": order_id,
+        "receipt_no": receipt_no,
+        "kind": updated.get("kind") or "subscription",
+        "refunded": refunded,
+    }
 
 
 class ReportFailureRequest(BaseModel):

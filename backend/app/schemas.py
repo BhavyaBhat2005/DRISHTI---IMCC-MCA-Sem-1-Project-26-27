@@ -213,6 +213,36 @@ class ConsultationCreateRequest(BaseModel):
     preferred_date: Optional[str] = None
     timezone: str = "Asia/Kolkata"
     time_slot: Optional[str] = None
+    slot_id: Optional[int] = None
+
+
+class ConsultationRescheduleRequest(BaseModel):
+    """User-initiated reschedule: pick a new advisor slot."""
+    slot_id: Optional[int] = None
+    preferred_date: Optional[str] = None
+    time_slot: Optional[str] = None
+    timezone: Optional[str] = "Asia/Kolkata"
+
+
+class AdvisorRescheduleRequest(BaseModel):
+    """Advisor-proposed new time for a scheduled consultation."""
+    scheduled_at: Optional[str] = None
+    time_slot: Optional[str] = None
+    slot_id: Optional[int] = None
+
+
+class RescheduleRespondRequest(BaseModel):
+    accept: bool
+
+
+class AdvisorSlotCreate(BaseModel):
+    slot_date: str
+    start_time: str
+    end_time: str
+
+
+class AdvisorSlotsBulkCreate(BaseModel):
+    slots: list["AdvisorSlotCreate"]
 
 
 class AIQuestionRequest(BaseModel):
@@ -225,13 +255,14 @@ class ConsultationResponseUpdate(BaseModel):
     advisor_response: Optional[str] = ""
     scheduled_at: Optional[str] = None
     time_slot: Optional[str] = None
+    meeting_link: Optional[str] = None
 
 
 class LegalAdvisorProfileUpdate(BaseModel):
     full_name: str = Field(min_length=1, max_length=150)
     bar_id: str = Field(min_length=1, max_length=100)
     specialization: Optional[str] = Field(default="", max_length=150)
-    consultation_fee: Optional[float] = None
+    experience_years: Optional[int] = Field(default=0, ge=0)
 
 
 class SupportTicketRequest(BaseModel):
