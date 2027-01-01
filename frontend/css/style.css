@@ -19,7 +19,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1px solid #e6ebf2;
+    border-bottom: 1px solid #e1e6ee;
 }
 
 .logo {
@@ -43,7 +43,7 @@ body {
 .nav-links {
     display: flex;
     align-items: center;
-    gap: 28px;
+    gap: 24px;
 }
 
 .nav-links a {
@@ -58,22 +58,31 @@ body {
 }
 
 .nav-links button {
-    padding: 12px 20px;
+    padding: 9px 18px;
     border-radius: 6px;
     cursor: pointer;
-    font-size: 14px;
+    font-size: 13px;
+    font-weight: 600;
 }
 
 .nav-login {
     background-color: white;
-    border: 1px solid #ddd;
-    color: #172f4c;
+    border: 1px solid #e1e6ee;
+    color: #122a4b;
+}
+
+.nav-login:hover {
+    background-color: #f4f6fa;
 }
 
 .nav-start {
-    background-color: #172f4c;
+    background-color: #122a4b;
     color: white;
     border: none;
+}
+
+.nav-start:hover {
+    background-color: #1c3a66;
 }
 
 
@@ -261,6 +270,19 @@ form select:focus {
 
 .password-hint.bad {
     color: #a63a3a;
+}
+
+/* Password length-limit notice (signup + reset forms) */
+.password-limit-hint {
+    display: block;
+    font-size: 11px;
+    line-height: 1.5;
+    color: #8a6a2f;
+    background: #fff8ec;
+    border: 1px solid #f0dfc0;
+    border-radius: 6px;
+    padding: 7px 10px;
+    margin: 10px 0 16px;
 }
 
 /* Inline form feedback messages */
@@ -484,6 +506,11 @@ footer a {
 
     .intro-section h1 {
         font-size: 32px;
+    }
+
+    .navbar {
+        flex-direction: column;
+        gap: 12px;
     }
 
 }
