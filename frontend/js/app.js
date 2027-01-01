@@ -163,6 +163,41 @@ async function paymentsConfigured() {
   return config;
 }
 
+// Payment-failed popup — replaces the native alert with a branded modal.
+const FAILED_MODAL_HTML =
+  '<div id="payment-failed-modal" class="plan-modal hidden">' +
+    '<div class="plan-modal-box" style="text-align:center;">' +
+      '<div style="font-size:34px;color:#c0392b;margin-bottom:8px;">&#10007;</div>' +
+      "<h2>Payment failed</h2>" +
+      '<p class="small muted" style="margin:0 0 10px;">Your payment could not be completed. <strong>No amount has been charged.</strong></p>' +
+      '<p class="small" id="payment-failed-reason" style="margin:0 0 16px;color:#7a4a00;background:#fff8ec;border:1px solid #f0dfc0;border-radius:8px;padding:8px 12px;display:none;"></p>' +
+      '<div class="button-row" style="justify-content:center;">' +
+        '<button type="button" id="payment-failed-close" class="btn btn-primary">Close</button>' +
+      "</div>" +
+    "</div>" +
+  "</div>";
+
+function showPaymentFailedModal(reason) {
+  let modal = document.getElementById("payment-failed-modal");
+  if (!modal) {
+    document.body.insertAdjacentHTML("beforeend", FAILED_MODAL_HTML);
+    modal = document.getElementById("payment-failed-modal");
+    document.getElementById("payment-failed-close").onclick = function () {
+      modal.classList.add("hidden");
+    };
+  }
+  const reasonEl = document.getElementById("payment-failed-reason");
+  if (reasonEl) {
+    if (reason) {
+      reasonEl.textContent = "Reason: " + reason;
+      reasonEl.style.display = "block";
+    } else {
+      reasonEl.style.display = "none";
+    }
+  }
+  modal.classList.remove("hidden");
+}
+
 // Post-payment prompt: offer to save the checkout phone number to the profile.
 const PAYER_MODAL_HTML =
   '<div id="payer-modal" class="plan-modal hidden">' +
@@ -253,7 +288,12 @@ async function subscribeWithPlan(plan) {
       }
     });
     rzp.on("payment.failed", function () {
-      alert("Payment was not completed. You can try again.");
+      // Let the backend email the user about the failed attempt (webhook does
+      // the same server-side when configured — this covers localhost/dev).
+      sendJson("/payments/report-failure", "POST", { order_id: order.order_id });
+      const err = response && response.error;
+      const reason = err && (err.description || err.reason);
+      showPaymentFailedModal(reason || "");
       resolve(false);
     });
     rzp.open();
@@ -379,21 +419,27 @@ async function loadBillingCard() {
   if (historyEl) {
     const hist = await getJson("/payments/history");
     const payments = (hist && hist.payments) || [];
-    const paid = payments.filter(function (p) { return p.status === "paid"; });
-    if (!paid.length) {
+    const visible = payments.filter(function (p) {
+      return p.status === "paid" || p.status === "failed";
+    });
+    if (!visible.length) {
       historyEl.innerHTML = "";
     } else {
       historyEl.innerHTML =
         '<p class="small muted" style="margin:0 0 6px 0;"><strong>Payment history</strong></p>' +
-        paid.map(function (p) {
+        visible.map(function (p) {
           const method = (p.payment_method || "online").replace(/_/g, " ");
-          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #eef1f6;font-size:12px;">' +
+          const failed = p.status === "failed";
+          const badge = failed
+            ? ' <span style="color:#c0392b;font-weight:600;">Failed</span>'
+            : (p.receipt_no ? ' <span class="muted">(' + escapeHtml(p.receipt_no) + ')</span>' : "");
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #eef1f6;font-size:12px;' + (failed ? 'opacity:0.65;' : '') + '">' +
             '<span>' + escapeHtml((p.paid_at || p.created_at || "").slice(0, 10)) +
             ' &middot; ' + escapeHtml(p.plan_name || "Payment") +
-            ' &middot; ' + escapeHtml(method) +
-            (p.receipt_no ? ' <span class="muted">(' + escapeHtml(p.receipt_no) + ')</span>' : "") +
+            ' &middot; ' + escapeHtml(method) + badge +
             '</span><span><strong>' + formatINR(p.amount) + '</strong>' +
-            ' <button type="button" class="btn btn-sm" data-receipt="' + p.id + '">Receipt</button></span></div>';
+            (failed ? '' : ' <button type="button" class="btn btn-sm" data-receipt="' + p.id + '">Receipt</button>') +
+            '</span></div>';
         }).join("");
       historyEl.querySelectorAll("[data-receipt]").forEach(function (b) {
         b.onclick = function () { showPaymentReceipt(this.getAttribute("data-receipt")); };

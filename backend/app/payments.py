@@ -375,7 +375,7 @@ def verify_payment(
                     payer_phone = COALESCE(%s, payer_phone)
                 WHERE razorpay_order_id = %s
                   AND user_id = %s
-                  AND status = 'pending'
+                  AND status IN ('pending', 'failed')
                 RETURNING id, plan
                 """,
                 (
@@ -650,7 +650,7 @@ async def razorpay_webhook(request: Request):
                     payer_email = COALESCE(%s, payer_email),
                     payer_phone = COALESCE(%s, payer_phone)
                 WHERE razorpay_order_id = %s
-                  AND status = 'pending'
+                  AND status IN ('pending', 'failed')
                 RETURNING id, user_id, plan
                 """,
                 (payment_id, webhook_method, webhook_method_info, payer_email, payer_phone, order_id),
@@ -673,6 +673,41 @@ async def razorpay_webhook(request: Request):
 
     _dispatch_receipt_email(fulfilled_user_id, fulfilled_payment_id)
     return {"status": "fulfilled", "order_id": order_id, "receipt_no": receipt_no}
+
+
+class ReportFailureRequest(BaseModel):
+    order_id: str
+
+
+@router.post("/report-failure")
+def report_payment_failure(
+    data: ReportFailureRequest,
+    payload: dict = Depends(get_current_payload),
+):
+    """Frontend fallback: browser saw payment.failed, ask us to email the user.
+    The Razorpay webhook covers the same event when configured; this keeps
+    failure emails working without one (e.g. localhost/dev)."""
+    user_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT 1 FROM payments
+                WHERE razorpay_order_id = %s AND user_id = %s
+                """,
+                (data.order_id, user_id),
+            )
+            if not cursor.fetchone():
+                raise HTTPException(status_code=404, detail="Order not found")
+            # Mark the attempt failed so it shows in payment history. Verify and
+            # the webhook still accept 'failed' orders, so a retry on the same
+            # order can still flip it to paid.
+            cursor.execute(
+                "UPDATE payments SET status = 'failed' WHERE razorpay_order_id = %s AND status = 'pending'",
+                (data.order_id,),
+            )
+    _dispatch_payment_failed_email(data.order_id)
+    return {"status": "notified"}
 
 
 @router.get("/history")
