@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard | DRISHTI</title>
+  <link rel="stylesheet" href="css/admin-dashboard.css">
+</head>
+
+<body>
+
+  <div class="admin-app">
+
+    <aside class="admin-sidebar" id="admin-sidebar">
+      <a href="admin-dashboard.html" class="logo">
+        <img src="assets/drishti_logo.png" alt="DRISHTI" class="logo-img">
+      </a>
+
+      <div class="workspace-box">
+        <span>Admin Console</span>
+        <strong>DRISHTI Governance</strong>
+      </div>
+
+      <nav class="admin-nav">
+        <button type="button" class="nav-link active" data-section="overview">Overview</button>
+        <button type="button" class="nav-link" data-section="workspaces">Users &amp; Files</button>
+        <button type="button" class="nav-link" data-section="cms">Regulatory Database</button>
+        <button type="button" class="nav-link" data-section="audit-logs">Audit Logs</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="index.html">Public Home</a>
+        <a href="home.html">User Workspace</a>
+        <button type="button" id="admin-logout-btn" class="btn-logout">Sign out</button>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="crumbs">Admin Panel / <span id="active-crumb">Overview</span></div>
+        <div class="topbar-right">
+          <span id="admin-role-badge" class="role-badge">ADMIN</span>
+          <span id="admin-display-name" class="admin-user">System Admin</span>
+        </div>
+      </header>
+
+      <main class="admin-content">
+
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">System Administration</div>
+            <h1 id="section-title">Admin Dashboard</h1>
+            <p id="section-subtitle">Monitor live users, uploaded policy files, and update the regulatory PDF database.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" id="refresh-admin-btn" class="btn">Refresh live data</button>
+            <button type="button" id="export-audit-btn" class="btn btn-primary">Export Audit CSV</button>
+          </div>
+        </div>
+
+        <div id="admin-status-banner" class="status-banner hidden" role="status"></div>
+
+        <!-- Overview Section -->
+        <section id="section-overview" class="panel-section">
+          <div class="kpi-grid">
+            <div class="card kpi">
+              <div class="kpi-label">Active Users</div>
+              <div class="kpi-value" id="kpi-users">0</div>
+              <div class="kpi-sub">Registered accounts</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-label">Total Assessments</div>
+              <div class="kpi-value" id="kpi-assessments">0</div>
+              <div class="kpi-sub">User policy audits</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-label">Active Normative PDFs</div>
+              <div class="kpi-value" id="kpi-reg-docs">0</div>
+              <div class="kpi-sub" id="kpi-clauses-sub">0 approved clauses</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-label">Pending Manual Reviews</div>
+              <div class="kpi-value" id="kpi-reviews">0</div>
+              <div class="kpi-sub" id="kpi-source-sub">0 source PDFs stored</div>
+            </div>
+          </div>
+
+          <div class="card mt-lg">
+            <div class="card-top">
+              <h2>Recent Admin &amp; Ingestion Events</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Entity</th>
+                    <th>Reason / Details</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-events-tbody">
+                  <tr><td colspan="5" class="small muted">Loading events...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-lg">
+            <div class="card-top">
+              <div>
+                <h2>AI Findings: Rule &amp; Clause Hotspots</h2>
+                <p class="small muted">Checks most frequently marked <b>Not Identified</b> or <b>Requires Manual Review</b> across user policies &mdash; review or refine these rules in Regulatory Database.</p>
+              </div>
+              <span class="badge" id="admin-pending-clauses-badge">0 pending clauses</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Check / Rule</th>
+                    <th>Category</th>
+                    <th>Framework</th>
+                    <th>Not Identified</th>
+                    <th>Manual Review</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-ai-hotspots-tbody">
+                  <tr><td colspan="5" class="small muted">Loading AI insights...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Users & Uploaded Files Section -->
+        <section id="section-workspaces" class="panel-section hidden">
+          <div class="card">
+            <div class="card-top">
+              <h2>Registered Users &amp; Organisations</h2>
+              <input type="text" id="workspace-search" placeholder="Search user, email or org...">
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Organisation</th>
+                    <th>Industry</th>
+                    <th>Role</th>
+                    <th>Assessments</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="workspaces-tbody">
+                  <tr><td colspan="8" class="small muted">Loading users...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-lg">
+            <div class="card-top">
+              <h2>User Uploaded Files, URLs &amp; Generated PDF Reports</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>User &amp; Org</th>
+                    <th>Assessment / Source</th>
+                    <th>Frameworks</th>
+                    <th>Score</th>
+                    <th>Email</th>
+                    <th>Files</th>
+                    <th>Manage</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-assessments-tbody">
+                  <tr><td colspan="8" class="small muted">Loading user assessments...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Regulatory Database (Add / Delete PDFs) -->
+        <section id="section-cms" class="panel-section hidden">
+
+          <div class="card">
+            <h2>Add New Regulatory PDF (Live Ingestion)</h2>
+            <p class="small muted">Uploaded PDFs are ingested straight into Neon PostgreSQL and immediately reflected in new assessments and PDF reports.</p>
+            <form id="admin-pdf-upload-form" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
+              <div>
+                <label>Group / Framework</label>
+                <select id="reg-framework-key" required>
+                  <optgroup label="Regulatory Frameworks (Scored)">
+                    <option value="DPDP">DPDP Act &amp; Rules</option>
+                    <option value="IT_RULES">IT Act &amp; IT Rules</option>
+                    <option value="CERT_IN">CERT-In Directions</option>
+                  </optgroup>
+                  <optgroup label="Regulatory Authorities (Reference)">
+                    <option value="MEITY">MeitY</option>
+                  </optgroup>
+                  <optgroup label="Proposed Legislation (Watch-List)">
+                    <option value="DIGITAL_INDIA">Digital India</option>
+                  </optgroup>
+                </select>
+              </div>
+              <div>
+                <label>Document Type</label>
+                <select id="reg-doc-type" required>
+                  <option value="act">Act</option>
+                  <option value="rules">Rules</option>
+                  <option value="directions">Directions</option>
+                  <option value="amendment">Amendment</option>
+                  <option value="notification">Notification / Commencement</option>
+                  <option value="corrigendum">Corrigendum</option>
+                  <option value="order">Order</option>
+                  <option value="faq">FAQ / Guidance</option>
+                  <option value="authority_policy">Authority Policy (MeitY)</option>
+                  <option value="proposed_reference">Proposed Legislation Ref</option>
+                </select>
+              </div>
+              <div>
+                <label>Document Name</label>
+                <input type="text" id="reg-doc-name" placeholder="e.g. DPDP Amendment Rules 2026" required>
+              </div>
+              <div>
+                <label>Version Label</label>
+                <input type="text" id="reg-version-label" placeholder="e.g. Rules, 2026" required>
+              </div>
+              <div>
+                <label>PDF File</label>
+                <input type="file" id="reg-pdf-file" accept=".pdf" required>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px;justify-content:center;">
+                <label style="display:flex;align-items:center;gap:6px;">
+                  <input type="checkbox" id="reg-load-normative" checked>
+                  <span>Extract normative clauses for compliance scoring</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;">
+                  <input type="checkbox" id="reg-activate-now" checked>
+                  <span>Activate immediately for new assessments</span>
+                </label>
+              </div>
+              <div style="grid-column:span 2;display:flex;gap:8px;">
+                <button type="submit" id="reg-upload-btn" class="btn btn-primary">Upload &amp; Ingest PDF</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card mt-lg">
+            <div class="card-top">
+              <h2>Active Normative Documents (Scored in Reports)</h2>
+              <select id="cms-filter-fw">
+                <option value="all">All groups</option>
+                <optgroup label="Regulatory Frameworks">
+                  <option value="DPDP">DPDP Act &amp; Rules</option>
+                  <option value="IT_RULES">IT Act &amp; IT Rules</option>
+                  <option value="CERT_IN">CERT-In Directions</option>
+                </optgroup>
+                <optgroup label="Regulatory Authorities">
+                  <option value="MEITY">MeitY</option>
+                </optgroup>
+                <optgroup label="Proposed Legislation">
+                  <option value="DIGITAL_INDIA">Digital India</option>
+                </optgroup>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Document</th>
+                    <th>Group / Framework</th>
+                    <th>Version</th>
+                    <th>Clauses</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="cms-normative-tbody">
+                  <tr><td colspan="6" class="small muted">Loading regulatory documents...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Edit Act / Rule Metadata Card -->
+          <div class="card mt-lg hidden" id="admin-edit-doc-card">
+            <div class="card-top">
+              <h2 id="edit-doc-heading">Edit Act / Rule</h2>
+              <button type="button" id="edit-doc-cancel-btn" class="btn btn-sm">Close</button>
+            </div>
+            <form id="admin-edit-doc-form" class="form-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
+              <input type="hidden" id="edit-doc-id">
+              <div class="field">
+                <label for="edit-doc-name">Document Name</label>
+                <input type="text" id="edit-doc-name" required>
+              </div>
+              <div class="field">
+                <label for="edit-doc-version">Version Label</label>
+                <input type="text" id="edit-doc-version" required>
+              </div>
+              <div class="field">
+                <label for="edit-doc-framework">Group / Framework</label>
+                <select id="edit-doc-framework" required>
+                  <option value="DPDP">DPDP Act &amp; Rules</option>
+                  <option value="IT_RULES">IT Act &amp; IT Rules</option>
+                  <option value="CERT_IN">CERT-In Directions</option>
+                  <option value="MEITY">MeitY</option>
+                  <option value="DIGITAL_INDIA">Digital India</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="edit-doc-status">Status</label>
+                <select id="edit-doc-status" required>
+                  <option value="active">Active (Used in scoring)</option>
+                  <option value="draft">Draft</option>
+                  <option value="superseded">Superseded</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="edit-doc-effective">Effective Date</label>
+                <input type="date" id="edit-doc-effective">
+              </div>
+              <div class="field">
+                <label for="edit-doc-reason">Reason for Change</label>
+                <input type="text" id="edit-doc-reason" placeholder="e.g. Updated amendment version">
+              </div>
+              <div class="form-actions" style="grid-column:span 2;">
+                <button type="submit" id="edit-doc-save-btn" class="btn btn-primary">Save Act / Rule Changes</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Manage Clauses / Rules Card -->
+          <div class="card mt-lg hidden" id="admin-clauses-card">
+            <div class="card-top">
+              <div>
+                <h2 id="clauses-doc-heading">Manage Clauses / Rules</h2>
+                <p class="small muted" id="clauses-doc-sub">Add, edit, approve, or remove clauses for this Act/Rule.</p>
+              </div>
+              <button type="button" id="clauses-close-btn" class="btn btn-sm">Close</button>
+            </div>
+
+            <form id="admin-clause-form" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:12px;">
+              <input type="hidden" id="clause-edit-id">
+              <div class="field">
+                <label for="clause-no-input">Section / Clause No.</label>
+                <input type="text" id="clause-no-input" placeholder="e.g. Section 6(1)" required>
+              </div>
+              <div class="field">
+                <label for="clause-category-input">Category</label>
+                <input type="text" id="clause-category-input" placeholder="e.g. Consent &amp; transparency">
+              </div>
+              <div class="field">
+                <label for="clause-approval-input">Approval Status</label>
+                <select id="clause-approval-input">
+                  <option value="approved">Approved</option>
+                  <option value="pending">Pending</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
+              <div class="field" style="grid-column:span 3;">
+                <label for="clause-text-input">Rule / Clause Text</label>
+                <textarea id="clause-text-input" rows="3" placeholder="Enter the exact statutory rule or requirement text..." required></textarea>
+              </div>
+              <div class="form-actions" style="grid-column:span 3;">
+                <button type="submit" id="clause-save-btn" class="btn btn-primary">Add Clause</button>
+                <button type="button" id="clause-reset-btn" class="btn btn-sm hidden">Cancel Edit</button>
+              </div>
+            </form>
+
+            <div class="table-wrap mt-lg">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Clause No.</th>
+                    <th>Category</th>
+                    <th>Rule / Requirement Text</th>
+                    <th>Approval</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-clauses-tbody">
+                  <tr><td colspan="5" class="small muted">Select an Act or Rule to view clauses.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-lg">
+            <div class="card-top">
+              <h2>Source &amp; Reference PDFs (Notifications, Corrigenda, MeitY, Digital India)</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Document</th>
+                    <th>Group / Framework</th>
+                    <th>Type</th>
+                    <th>File</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="cms-source-tbody">
+                  <tr><td colspan="5" class="small muted">Loading source PDFs...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- Audit Logs Section -->
+        <section id="section-audit-logs" class="panel-section hidden">
+          <div class="card">
+            <div class="card-top">
+              <h2>Full Admin Audit Log</h2>
+              <span class="small muted">Live from Neon PostgreSQL</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Timestamp</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Entity</th>
+                    <th>Reason</th>
+                  </tr>
+                </thead>
+                <tbody id="audit-tbody">
+                  <tr><td colspan="6" class="small muted">Loading audit logs...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/admin-dashboard.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assessment history | DRISHTI</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="assessment-history" data-crumb="Assessment history">
+  <div class="app">
+
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <div class="main">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="content">
+
+        <div class="page-header">
+          <div>
+            <div class="eyebrow">Your workspace records</div>
+            <h1>Assessment history</h1>
+            <p>Find, revisit and download your organisation's compliance reports.</p>
+          </div>
+          <a href="new-assessment.html" class="btn btn-primary">New assessment</a>
+        </div>
+
+        <!-- Search and Filters -->
+        <section class="card mb-md">
+          <form class="filter-bar mb-0" id="history-filter-form">
+            <div>
+              <label for="q">Search assessments</label>
+              <input type="text" id="q" name="q" placeholder="Search by name, file or URL">
+            </div>
+            <div>
+              <label for="st">Status</label>
+              <select id="st" name="status">
+                <option value="all">All statuses</option>
+                <option value="Addressed">Addressed</option>
+                <option value="Partially Addressed">Partially Addressed</option>
+                <option value="Requires Manual Review">Requires Manual Review</option>
+                <option value="Not Identified">Not Identified</option>
+              </select>
+            </div>
+            <div>
+              <label for="fw">Framework</label>
+              <select id="fw" name="framework">
+                <option value="all">All frameworks</option>
+                <optgroup label="Regulatory Frameworks (Scored)">
+                  <option value="DPDP">DPDP Act &amp; Rules</option>
+                  <option value="IT_RULES">IT Act &amp; IT Rules</option>
+                  <option value="CERT_IN">CERT-In Directions</option>
+                </optgroup>
+                <optgroup label="Regulatory Authorities">
+                  <option value="MEITY">MeitY</option>
+                </optgroup>
+                <optgroup label="Proposed Legislation">
+                  <option value="DIGITAL_INDIA">Digital India</option>
+                </optgroup>
+              </select>
+            </div>
+            <div>
+              <label for="dt">Date</label>
+              <select id="dt" name="date_range">
+                <option value="all">All time</option>
+                <option value="30d">Last 30 days</option>
+                <option value="90d">Last 90 days</option>
+                <option value="1y">This year</option>
+              </select>
+            </div>
+          </form>
+        </section>
+
+        <p class="small muted mb-sm" id="history-count">Loading assessments...</p>
+
+        <section class="card">
+          <table class="table">
+            <thead>
+              <tr><th>Assessment / source</th><th>Date</th><th>Status</th><th>Coverage</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="history-tbody">
+              <tr><td colspan="5" class="muted">No assessments yet. Upload a privacy policy PDF or website URL to start.</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <div class="notice mt-lg">
+          Reports reflect the active DRISHTI regulatory database at the time of assessment.
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
