@@ -1,6 +1,7 @@
 import logging
 import os
 import smtplib
+from datetime import datetime
 from email.message import EmailMessage
 from html import escape
 from pathlib import Path
@@ -13,6 +14,12 @@ logger = logging.getLogger(__name__)
 
 BRAND = "#162d4c"
 ACCENT = "#2f5a8a"
+
+EMAIL_FOOTER_TEXT = (
+    "\n\n--\n"
+    "DRISHTI · AI-assisted compliance assessment · Not legal advice.\n"
+    "If you did not expect this email, you can safely ignore it.\n"
+)
 
 LOGO_PATH = (
     Path(__file__).resolve().parents[2]
@@ -41,11 +48,14 @@ def _base_html(title: str, body_html: str) -> str:
         <div style="padding:30px 32px;">
           <h2 style="color:{BRAND};font-size:17px;margin:0 0 16px 0;letter-spacing:0.3px;">{safe_title}</h2>
           {body_html}
-        </div>
-        <div style="background:#f7f9fc;border-top:1px solid #e6ebf2;padding:18px 32px;text-align:center;">
-          <p style="margin:0;font-size:11px;color:#8a93a3;line-height:1.7;">
-            DRISHTI &middot; AI-assisted compliance assessment &middot; Not legal advice.<br/>
-            If you did not expect this email, you can safely ignore it.
+          <div style="margin-top:24px;padding-top:14px;border-top:1px solid #e6ebf2;">
+            <p style="margin:0;font-size:11px;color:#8a93a3;line-height:1.7;">
+              DRISHTI &middot; AI-assisted compliance assessment &middot; Not legal advice.<br/>
+              If you did not expect this email, you can safely ignore it.
+            </p>
+          </div>
+          <p style="margin:18px 0 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+            Regards,<br/><b>DRISHTI Team</b>
           </p>
         </div>
       </div>
@@ -86,8 +96,14 @@ def _send_message(to_email: str, subject: str, text_body: str, html_body: str,
         )
         to_email = redirect_to
 
+    # Always append the footer to the plain-text part so it shows in every
+    # client (text-only view, clipped previews, spam-check snippets).
+    text_body = text_body.rstrip() + EMAIL_FOOTER_TEXT
+
     message = EmailMessage()
-    message["Subject"] = subject
+    # Unique timestamp suffix keeps every email in its own Gmail thread
+    # instead of grouping same-subject notifications into one chain.
+    message["Subject"] = f"{subject} · {datetime.now():%d %b %Y, %H:%M}"
     message["From"] = sender_email
     message["To"] = to_email
     message.set_content(text_body)
@@ -304,6 +320,84 @@ DRISHTI Team
     except Exception as exc:
         logger.warning("Report email to %s failed: %s", receiver_email, exc)
         return False, "failed"
+
+
+def send_profile_update_email(
+    receiver_email: str,
+    user_name: str,
+    changes: dict,
+) -> bool:
+    """
+    Notify the user that their profile details were changed.
+    `changes` maps field label -> (old_value, new_value). Never raises.
+    """
+    name = (user_name or "").strip() or "there"
+    safe_name = escape(name)
+
+    def _val(v) -> str:
+        s = str(v).strip() if v is not None else ""
+        return s if s else "(empty)"
+
+    rows = []
+    text_lines = []
+    for label, (old, new) in changes.items():
+        rows.append(
+            f"""
+            <tr>
+              <td style="padding:9px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #e6ebf2;vertical-align:top;"><b>{escape(label)}</b></td>
+              <td style="padding:9px 14px;font-size:12px;color:#8a93a3;border-top:1px solid #e6ebf2;vertical-align:top;">{escape(_val(old))}</td>
+              <td style="padding:9px 14px;font-size:12px;color:#162d4c;border-top:1px solid #e6ebf2;vertical-align:top;"><b>{escape(_val(new))}</b></td>
+            </tr>"""
+        )
+        text_lines.append(f"{label}: {_val(old)} -> {_val(new)}")
+
+    text_body = f"""Hello {name},
+
+Your DRISHTI profile was just updated. Here is what changed:
+
+""" + "\n".join(text_lines) + """
+
+If you did not make these changes, please contact support immediately
+and reset your password.
+
+Regards,
+DRISHTI Team
+"""
+
+    html_body = _base_html(
+        "Your profile was updated",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 16px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          Your DRISHTI profile details were changed. Review the differences below.
+        </p>
+        <div style="background:#fff4e5;border:1px solid #f0c36d;border-radius:6px;padding:10px 14px;margin:0 0 16px 0;font-size:12px;color:#7a4d00;">
+          <b>Security note:</b> if you did not make these changes, contact
+          <a href="mailto:privacy.drishti@gmail.com" style="color:{ACCENT};">privacy.drishti@gmail.com</a>
+          and reset your password immediately.
+        </div>
+        <table style="width:100%;border-collapse:collapse;background:#f4f7fb;border:1px solid #d9e0ea;margin:0 0 16px 0;">
+          <tr style="background:#eaf0f7;">
+            <td style="padding:8px 14px;font-size:11px;color:#5b6b82;font-weight:600;">Field</td>
+            <td style="padding:8px 14px;font-size:11px;color:#8a93a3;font-weight:600;">Was</td>
+            <td style="padding:8px 14px;font-size:11px;color:#162d4c;font-weight:600;">Now</td>
+          </tr>
+          {''.join(rows)}
+        </table>
+        """,
+    )
+
+    try:
+        _send_message(
+            receiver_email,
+            "DRISHTI - Your profile was updated",
+            text_body,
+            html_body,
+        )
+        return True
+    except Exception as exc:
+        logger.warning("Profile update email to %s failed: %s", receiver_email, exc)
+        return False
 
 
 def send_payment_receipt_email(
