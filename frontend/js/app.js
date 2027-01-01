@@ -102,6 +102,7 @@ const PLAN_MODAL_HTML =
     '<div class="plan-modal-box">' +
       "<h2>Choose a plan to continue</h2>" +
       '<p class="small muted">Credits work for compliance reports and AI usage. Legal consultations are included for paid plans.</p>' +
+      '<p class="small muted">Checkout is prefilled with your profile name, email and phone — you can edit them in the payment window if needed.</p>' +
       '<div class="plan-options">' +
         '<button type="button" class="plan-option" data-plan="premium">' +
           "<strong>Premium</strong>" +
@@ -161,6 +162,59 @@ async function paymentsConfigured() {
   return config;
 }
 
+// Post-payment prompt: offer to save the checkout phone number to the profile.
+const PAYER_MODAL_HTML =
+  '<div id="payer-modal" class="plan-modal hidden">' +
+    '<div class="plan-modal-box">' +
+      "<h2>Save payment number?</h2>" +
+      '<div id="payer-modal-body"></div>' +
+      '<div class="button-row" style="margin-top:16px;">' +
+        '<button type="button" id="payer-modal-save" class="btn btn-primary">Save to profile</button>' +
+        '<button type="button" id="payer-modal-skip" class="btn">Not now</button>' +
+      "</div>" +
+    "</div>" +
+  "</div>";
+
+function offerPayerPhone(verify) {
+  const payerPhone = verify && verify.payer_phone;
+  const profilePhone = getUserItem("phone") || "";
+  if (!payerPhone || payerPhone === profilePhone) return Promise.resolve(false);
+
+  let modal = document.getElementById("payer-modal");
+  if (!modal) {
+    document.body.insertAdjacentHTML("beforeend", PAYER_MODAL_HTML);
+    modal = document.getElementById("payer-modal");
+  }
+  const body = document.getElementById("payer-modal-body");
+  const profileText = profilePhone || "not set";
+  body.innerHTML =
+    '<p class="small muted" style="margin:0 0 8px;">The phone number used at checkout differs from your profile.</p>' +
+    '<p class="small" style="margin:0;">Payment number: <strong>' + payerPhone + '</strong><br>' +
+    'Profile number: <strong>' + profileText + '</strong></p>';
+
+  return new Promise(function (resolve) {
+    function done(saved) {
+      modal.classList.add("hidden");
+      document.getElementById("payer-modal-save").onclick = null;
+      document.getElementById("payer-modal-skip").onclick = null;
+      resolve(saved);
+    }
+    document.getElementById("payer-modal-save").onclick = async function () {
+      const res = await sendJson("/payments/use-payer-phone", "POST", {
+        payment_id: verify.payment_id
+      });
+      if (res && res.phone) {
+        getUserStorage().setItem("phone", res.phone);
+        done(true);
+      } else {
+        alert("Could not save the payment number. Please try again from Profile & Settings.");
+      }
+    };
+    document.getElementById("payer-modal-skip").onclick = function () { done(false); };
+    modal.classList.remove("hidden");
+  });
+}
+
 // Razorpay checkout for a chosen plan. Resolves true when credits are added.
 async function subscribeWithPlan(plan) {
   const order = await sendJson("/payments/create-order", "POST", { plan: plan });
@@ -178,7 +232,8 @@ async function subscribeWithPlan(plan) {
       description: plan === "institution" ? "Institution plan — 50 credits/month" : "Premium plan — 25 credits/month",
       prefill: {
         email: getUserItem("email") || "",
-        name: getUserItem("full_name") || ""
+        name: getUserItem("full_name") || "",
+        contact: getUserItem("phone") || ""
       },
       theme: { color: "#162d4c" },
       handler: async function (response) {
@@ -189,6 +244,7 @@ async function subscribeWithPlan(plan) {
         });
         if (verify && verify.payment_id) {
           showPaymentReceipt(verify.payment_id);
+          await offerPayerPhone(verify);
           resolve(true);
         } else {
           resolve(false);
@@ -1270,6 +1326,39 @@ if (consultationForm) {
 // Profile & Settings page: load & save live user profile
 const profileForm = document.getElementById("profile-settings-form");
 if (profileForm) {
+  let savedProfile = null;
+
+  // Live-correct name casing while typing; organisation is left as entered.
+  function applyProfileNameCase(input) {
+    if (!input) return;
+    const raw = input.value;
+    const lead = (raw.match(/^\s*/) || [""])[0];
+    const trail = (raw.match(/\s*$/) || [""])[0];
+    const core = raw.trim();
+    if (!core) return;
+    const next = lead + core.split(/\s+/).map(function (w) {
+      if (w === w.toUpperCase() || w === w.toLowerCase()) {
+        return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+      }
+      return w;
+    }).join(" ") + trail;
+    if (next !== raw) {
+      const start = input.selectionStart;
+      const end = input.selectionEnd;
+      input.value = next;
+      if (start !== null && end !== null) {
+        input.setSelectionRange(Math.min(start, next.length), Math.min(end, next.length));
+      }
+    }
+  }
+  ["fn", "ln"].forEach(function (id) {
+    const field = document.getElementById(id);
+    if (!field) return;
+    ["input", "blur"].forEach(function (evt) {
+      field.addEventListener(evt, function () { applyProfileNameCase(this); });
+    });
+  });
+
   (async function () {
     if (!requireWorkspaceAuth()) return;
     const prof = await getJson("/auth/profile");
@@ -1277,6 +1366,7 @@ if (profileForm) {
       if (prof && prof._unauthorized) window.location.href = "index.html";
       return;
     }
+    savedProfile = prof;
     const parts = (prof.full_name || "").split(" ");
     const fn = document.getElementById("fn");
     const ln = document.getElementById("ln");
@@ -1291,10 +1381,75 @@ if (profileForm) {
     if (roleEl) roleEl.value = prof.role || getUserItem("role") || "";
     fillIndustrySelect(ind, prof.industry || getUserItem("industry") || "");
     const phoneInput = document.getElementById("phone");
-    if (phoneInput) phoneInput.value = prof.phone || "";
+    if (phoneInput) {
+      // Field shows only the 10-digit subscriber number; strip +91/0 prefix
+      const digits = (prof.phone || "").replace(/\D/g, "");
+      phoneInput.value = digits.length >= 10 ? digits.slice(-10) : digits;
+    }
     if (prof.organisation) getUserStorage().setItem("organisation", prof.organisation);
     if (prof.industry) getUserStorage().setItem("industry", prof.industry);
     if (prof.full_name) getUserStorage().setItem("full_name", prof.full_name);
+    if (prof.phone) getUserStorage().setItem("phone", prof.phone);
+
+    // Restore saved notification preferences (absent keys keep HTML defaults)
+    const prefs = prof.notification_prefs || {};
+    ["notify_assessment_completed", "notify_manual_review", "notify_consultations", "notify_announcements"]
+      .forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el && prefs[id] !== undefined) el.checked = !!prefs[id];
+      });
+  })();
+
+  // Payment details card: show payer email/phone from the latest paid checkout.
+  (async function () {
+    const card = document.getElementById("payer-details-card");
+    if (!card) return;
+    const details = await getJson("/payments/payer-details");
+    if (!details || details._unauthorized) return;
+    if (!details.payer_email && !details.payer_phone) return;
+    if (details.payment_id && localStorage.getItem("payer_details_dismissed_" + details.payment_id)) return;
+
+    const rows = [];
+    if (details.payer_email) rows.push("<div><strong>Payment email:</strong> " + details.payer_email + "</div>");
+    if (details.payer_phone) rows.push("<div><strong>Payment phone:</strong> " + details.payer_phone + "</div>");
+    const bodyEl = document.getElementById("payer-details-body");
+    if (bodyEl) bodyEl.innerHTML = rows.join("");
+
+    const phoneDiffers = details.payer_phone && details.payer_phone !== (details.profile_phone || "");
+    const saveBtn = document.getElementById("payer-save-phone");
+    const dismissBtn = document.getElementById("payer-dismiss");
+    const actions = document.getElementById("payer-details-actions");
+    if (!phoneDiffers) {
+      if (saveBtn) saveBtn.classList.add("hidden");
+      if (dismissBtn) dismissBtn.textContent = "Close";
+    }
+
+    if (saveBtn) {
+      saveBtn.onclick = async function () {
+        saveBtn.disabled = true;
+        const res = await sendJson("/payments/use-payer-phone", "POST", {
+          payment_id: details.payment_id
+        });
+        if (res && res.phone) {
+          getUserStorage().setItem("phone", res.phone);
+          const phoneInput = document.getElementById("phone");
+          if (phoneInput) phoneInput.value = res.phone.replace(/\D/g, "").slice(-10);
+          card.classList.add("hidden");
+        } else {
+          saveBtn.disabled = false;
+          alert("Could not save the payment number. Please try again.");
+        }
+      };
+    }
+    if (dismissBtn) {
+      dismissBtn.onclick = function () {
+        if (details.payment_id) {
+          localStorage.setItem("payer_details_dismissed_" + details.payment_id, "1");
+        }
+        card.classList.add("hidden");
+      };
+    }
+    card.classList.remove("hidden");
   })();
 
   profileForm.addEventListener("submit", async function (event) {
@@ -1303,22 +1458,109 @@ if (profileForm) {
     const ln = (document.getElementById("ln")?.value || "").trim();
     const org = (document.getElementById("org")?.value || "").trim();
     const ind = (document.getElementById("ind")?.value || "").trim();
-    const phone = (document.getElementById("phone")?.value || "").trim();
+    let phone = (document.getElementById("phone")?.value || "").replace(/\D/g, "");
+    if (phone && !/^[6-9]\d{9}$/.test(phone)) {
+      alert("Please enter a valid 10-digit Indian mobile number (starting with 6-9).");
+      return;
+    }
+    phone = phone ? "+91" + phone : "";
     const fullName = (fn + " " + ln).trim();
+    const notificationPrefs = {};
+    ["notify_assessment_completed", "notify_manual_review", "notify_consultations", "notify_announcements"]
+      .forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) notificationPrefs[id] = el.checked;
+      });
+
+    // Show the modal instantly with a saving state instead of waiting for the API
+    const modal = document.getElementById("profile-saved-modal");
+    const body = document.getElementById("profile-saved-body");
+    const titleEl = document.getElementById("profile-saved-title");
+    const modalIcon = document.getElementById("profile-saved-icon");
+    if (modal && body) {
+      if (titleEl) titleEl.textContent = "Saving changes…";
+      if (modalIcon) modalIcon.textContent = "…";
+      body.innerHTML = '<p class="muted" style="margin:0;">Updating your profile…</p>';
+      modal.classList.remove("hidden");
+    }
+    const submitBtn = this.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
 
     const res = await sendJson("/profile", "PUT", {
       full_name: fullName,
       organisation: org,
       industry: ind,
-      phone: phone || null
+      phone: phone || null,
+      notification_prefs: notificationPrefs
     });
+    if (submitBtn) submitBtn.disabled = false;
+    if (!res) {
+      if (modal) modal.classList.add("hidden");
+      return;
+    }
     if (res && res.user) {
       const storage = getUserStorage();
       storage.setItem("full_name", res.user.full_name);
       storage.setItem("organisation", res.user.organisation || "");
       storage.setItem("industry", res.user.industry || "");
-      alert("Profile saved to database!");
+      storage.setItem("phone", res.user.phone || "");
+
+      // Diff against the previously loaded profile for the confirmation modal
+      const fieldLabels = {
+        full_name: "Full name",
+        organisation: "Organisation",
+        industry: "Industry",
+        phone: "Phone number"
+      };
+      const newMap = { full_name: fullName, organisation: org, industry: ind, phone: phone };
+      const oldMap = savedProfile || {};
+      const changed = [];
+      for (const key in fieldLabels) {
+        if (String(oldMap[key] || "").trim() !== String(newMap[key] || "").trim()) {
+          changed.push(fieldLabels[key]);
+        }
+      }
+      // jsonb does not preserve key order — compare with sorted keys
+      const sortedJson = function (obj) {
+        return JSON.stringify(Object.keys(obj || {}).sort().reduce(function (acc, k) {
+          acc[k] = obj[k];
+          return acc;
+        }, {}));
+      };
+      if (sortedJson(oldMap.notification_prefs) !== sortedJson(notificationPrefs)) {
+        changed.push("Notification preferences");
+      }
+      savedProfile = res.user;
+
+      if (modal && body) {
+        if (titleEl) titleEl.textContent = "Profile updated";
+        if (modalIcon) modalIcon.textContent = "✓";
+        if (changed.length) {
+          body.innerHTML =
+            '<p class="muted" style="margin:0 0 10px;">Updated: <strong>' +
+            changed.map(escapeHtml).join(", ") + "</strong></p>" +
+            '<p class="small muted" style="margin:0;">A confirmation email has been sent to your inbox.</p>';
+        } else {
+          body.innerHTML = '<p class="muted" style="margin:0;">No changes were detected.</p>';
+        }
+        modal.classList.remove("hidden");
+      } else {
+        alert("Profile saved to database!");
+      }
     }
+  });
+
+  // Modal close handlers (Done button, overlay click, Escape)
+  const savedModal = document.getElementById("profile-saved-modal");
+  const closeSavedModal = function () {
+    if (savedModal) savedModal.classList.add("hidden");
+  };
+  document.getElementById("profile-saved-close")?.addEventListener("click", closeSavedModal);
+  savedModal?.addEventListener("click", function (event) {
+    if (event.target === savedModal) closeSavedModal();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") closeSavedModal();
   });
 }
 

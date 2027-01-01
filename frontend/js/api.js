@@ -41,7 +41,7 @@ function storeUserSession(data, remember) {
   // If the user previously chose "remember me", clear the other store so
   // stale tokens don't linger in both places.
   const other = remember ? sessionStorage : localStorage;
-  ["access_token", "user_id", "full_name", "email", "organisation", "industry", "role"].forEach(function (k) {
+  ["access_token", "user_id", "full_name", "email", "organisation", "industry", "role", "phone"].forEach(function (k) {
     other.removeItem(k);
   });
   storage.setItem("access_token", data.access_token);
@@ -51,10 +51,11 @@ function storeUserSession(data, remember) {
   storage.setItem("organisation", data.organisation || "");
   storage.setItem("industry", data.industry || "");
   storage.setItem("role", data.role);
+  storage.setItem("phone", data.phone || "");
 }
 
 function clearUserSession() {
-  ["access_token", "user_id", "full_name", "email", "organisation", "industry", "role"].forEach(function (k) {
+  ["access_token", "user_id", "full_name", "email", "organisation", "industry", "role", "phone"].forEach(function (k) {
     sessionStorage.removeItem(k);
     localStorage.removeItem(k);
   });

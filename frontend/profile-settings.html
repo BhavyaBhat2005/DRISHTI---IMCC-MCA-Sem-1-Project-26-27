@@ -46,17 +46,21 @@
                     <input type="text" id="ln" name="last_name" placeholder="Last name">
                   </div>
                 </div>
-                <div class="field">
-                  <label for="em">Work email</label>
-                  <input type="email" id="em" name="email" placeholder="Work email" readonly>
-                </div>
-                <div class="field">
-                  <label for="phone">Phone</label>
-                  <input type="tel" id="phone" name="phone" placeholder="+91 ...">
-                </div>
-                <div class="field">
-                  <label for="role">Role</label>
-                  <input type="text" id="role" name="role" placeholder="Workspace role" readonly>
+                <div class="form-row">
+                  <div class="field">
+                    <label for="em">Work email</label>
+                    <input type="email" id="em" name="email" placeholder="Work email" readonly>
+                  </div>
+                  <div class="field">
+                    <label for="phone">Phone number <span class="muted">(optional)</span></label>
+                    <div class="phone-input">
+                      <span class="phone-prefix" aria-hidden="true">&#127470;&#127475; +91</span>
+                      <input type="tel" id="phone" name="phone" placeholder="98765 43210"
+                             maxlength="10" inputmode="numeric" autocomplete="tel-national"
+                             pattern="[6-9][0-9]{9}">
+                    </div>
+                    <small class="hint">10-digit Indian mobile number. Used for payment receipts and account recovery.</small>
+                  </div>
                 </div>
               </section>
 
@@ -107,26 +111,47 @@
             <section class="card">
               <h2 class="mb-md">Notifications</h2>
               <label class="check">
-                <input type="checkbox" name="notify_assessment_completed" checked>
+                <input type="checkbox" id="notify_assessment_completed" name="notify_assessment_completed" checked>
                 <span><strong>Assessment completed</strong><small>Email me when a report is ready.</small></span>
               </label>
               <label class="check">
-                <input type="checkbox" name="notify_manual_review" checked>
+                <input type="checkbox" id="notify_manual_review" name="notify_manual_review" checked>
                 <span><strong>Manual review reminders</strong><small>A weekly digest of pending checks.</small></span>
               </label>
               <label class="check">
-                <input type="checkbox" name="notify_consultations" checked>
+                <input type="checkbox" id="notify_consultations" name="notify_consultations" checked>
                 <span><strong>Consultation updates</strong><small>Bookings, notes and advisor replies.</small></span>
               </label>
               <label class="check">
-                <input type="checkbox" name="notify_announcements">
+                <input type="checkbox" id="notify_announcements" name="notify_announcements">
                 <span><strong>Product announcements</strong><small>Optional feature and platform news.</small></span>
               </label>
+            </section>
+
+            <section class="card hidden" id="payer-details-card">
+              <h2 class="mb-sm">Payment details</h2>
+              <p class="card-note">Contact details used at your last checkout. Save the phone number to your profile if you'd like to reuse it.</p>
+              <div id="payer-details-body"></div>
+              <div class="button-row" id="payer-details-actions" style="margin-top:14px;">
+                <button type="button" class="btn btn-primary" id="payer-save-phone">Save phone to profile</button>
+                <button type="button" class="btn" id="payer-dismiss">Dismiss</button>
+              </div>
             </section>
           </div>
         </form>
 
       </main>
+    </div>
+  </div>
+
+  <!-- Profile saved confirmation modal -->
+  <div class="modal-overlay hidden" id="profile-saved-modal">
+    <div class="modal-card">
+      <span class="modal-icon" id="profile-saved-icon">&#10003;</span>
+      <span class="eyebrow">Profile</span>
+      <h2 id="profile-saved-title">Profile updated</h2>
+      <div class="modal-body" id="profile-saved-body"></div>
+      <button type="button" class="btn btn-primary" id="profile-saved-close">Done</button>
     </div>
   </div>
 
