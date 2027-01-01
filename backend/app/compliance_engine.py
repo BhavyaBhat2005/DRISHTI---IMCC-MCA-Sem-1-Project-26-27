@@ -4,7 +4,7 @@ from typing import Any
 
 from psycopg.rows import dict_row
 
-from app.pdf_extractor import _get_evidence_snippet, _keyword_matches, _score_to_status
+from app.pdf_extractor import _get_evidence_snippet, _keyword_matches, _score_to_status, _smart_truncate
 
 # Canonical domain-level check blueprints mapped to live DB regulatory frameworks.
 # Each check dynamically binds to real approved clauses stored in Neon PostgreSQL
@@ -534,7 +534,7 @@ def _evaluate_template_on_chunks(
     explanation = ""
     if matched_req and matched_req.get("clause"):
         excerpt = re.sub(r"\s+", " ", matched_req["clause"]).strip()
-        explanation = f"Mapped to live DB clause ({fw_hint}): {excerpt[:240]}{'...' if len(excerpt) > 240 else ''}"
+        explanation = f"Mapped to live DB clause ({fw_hint}): {_smart_truncate(excerpt, 400)[0]}"
 
     return {
         "check_id": template["check_id"],

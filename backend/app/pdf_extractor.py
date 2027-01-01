@@ -456,7 +456,21 @@ def _detect_frameworks(text):
     return found
 
 
-def _get_evidence_snippet(text, keywords, max_len=220):
+def _smart_truncate(text, max_len):
+    """Truncate at a sentence/word boundary instead of mid-word. Returns (text, was_truncated)."""
+    if len(text) <= max_len:
+        return text, False
+    window = text[:max_len]
+    idx = max(window.rfind(". "), window.rfind("! "), window.rfind("? "))
+    if idx >= max_len // 2:
+        return window[: idx + 1].rstrip(), True
+    sp = window.rfind(" ")
+    if sp >= max_len // 2:
+        return window[:sp].rstrip(" ,;:") + "…", True
+    return window.rstrip() + "…", True
+
+
+def _get_evidence_snippet(text, keywords, max_len=400):
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text.strip())
     for sentence in sentences:
         s_clean = " ".join(sentence.split())
@@ -464,10 +478,10 @@ def _get_evidence_snippet(text, keywords, max_len=220):
             continue
         s_lower = s_clean.lower()
         if any(kw in s_lower for kw in keywords):
-            return s_clean[:max_len] + ("..." if len(s_clean) > max_len else "")
+            return _smart_truncate(s_clean, max_len)[0]
 
     fallback = " ".join(text.split())
-    return fallback[:max_len] + ("..." if len(fallback) > max_len else "")
+    return _smart_truncate(fallback, max_len)[0]
 
 
 def chunk_pages(pages, max_chars=DEFAULT_MAX_CHUNK_CHARS, overlap_chars=DEFAULT_OVERLAP_CHARS):
