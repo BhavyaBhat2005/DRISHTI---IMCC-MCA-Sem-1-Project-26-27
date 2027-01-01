@@ -36,6 +36,7 @@ from app.email_service import (
     send_otp_email,
     send_profile_update_email,
     send_report_email,
+    send_support_reply_email,
     send_welcome_email,
 )
 from app.pdf_extractor import (
@@ -68,6 +69,7 @@ from app.schemas import (
     AdminUserStatusUpdate,
     AdvisorRescheduleRequest,
     AdvisorSlotsBulkCreate,
+    AdvisorSlotsBulkDelete,
     ConsultationCreateRequest,
     ConsultationRescheduleRequest,
     ConsultationResponseUpdate,
@@ -160,6 +162,14 @@ def _as_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+def _wants_email(prefs, key: str) -> bool:
+    """Return True unless the user explicitly disabled this notification pref."""
+    if not isinstance(prefs, dict):
+        return True
+    val = prefs.get(key)
+    return True if val is None else bool(val)
 
 
 # Home API
@@ -493,9 +503,7 @@ def update_profile(
         old_prefs = before.get("notification_prefs") or {}
         pref_labels = {
             "notify_assessment_completed": "Assessment completed emails",
-            "notify_manual_review": "Manual review reminders",
             "notify_consultations": "Consultation updates",
-            "notify_announcements": "Product announcements",
         }
         for pref_key, pref_label in pref_labels.items():
             old_on = bool(old_prefs.get(pref_key))
@@ -795,7 +803,7 @@ def _persist_and_finalize_assessment(
                 )
 
             cursor.execute(
-                "SELECT full_name, email, organisation, industry FROM users WHERE user_id = %s",
+                "SELECT full_name, email, organisation, industry, notification_prefs FROM users WHERE user_id = %s",
                 (user_id,),
             )
             user_info = cursor.fetchone() or {
@@ -803,6 +811,7 @@ def _persist_and_finalize_assessment(
                 "email": "",
                 "organisation": "",
                 "industry": "",
+                "notification_prefs": {},
             }
             # Industry is managed on the profile — fall back to it when the
             # assessment form doesn't carry one (field is locked in the UI).
@@ -1006,16 +1015,19 @@ def _persist_and_finalize_assessment(
             # report_pdf_path is kept as a display/legacy marker only.
             rel_pdf_path = f"db://assessments/{assessment_id}/{pdf_filename}"
 
-            # Send PDF via Gmail SMTP if configured in backend/.env
-            email_sent, email_status = send_report_email(
-                receiver_email=user_info.get("email") or "",
-                user_name=user_info.get("full_name") or "",
-                assessment_name=assessment_name,
-                coverage_percent=summary["coverage_percent"],
-                overall_status=summary["overall_status"],
-                pdf_bytes=pdf_bytes,
-                pdf_filename=pdf_filename,
-            )
+            # Send PDF via Gmail SMTP if enabled in user prefs & configured in backend/.env
+            if _wants_email(user_info.get("notification_prefs"), "notify_assessment_completed"):
+                email_sent, email_status = send_report_email(
+                    receiver_email=user_info.get("email") or "",
+                    user_name=user_info.get("full_name") or "",
+                    assessment_name=assessment_name,
+                    coverage_percent=summary["coverage_percent"],
+                    overall_status=summary["overall_status"],
+                    pdf_bytes=pdf_bytes,
+                    pdf_filename=pdf_filename,
+                )
+            else:
+                email_sent, email_status = False, "opted_out"
 
             cursor.execute(
                 """
@@ -1620,6 +1632,34 @@ def download_assessment_source_file(
     return FileResponse(path=str(abs_path), filename=row["filename"])
 
 
+@app.delete("/assessments/{assessment_id}")
+def delete_my_assessment(
+    assessment_id: int,
+    payload: dict = Depends(get_current_payload),
+):
+    user_id = int(payload.get("sub"))
+    role = payload.get("role")
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            if role == "admin":
+                cursor.execute("SELECT id, name FROM assessments WHERE id = %s", (assessment_id,))
+            else:
+                cursor.execute(
+                    "SELECT id, name FROM assessments WHERE id = %s AND user_id = %s",
+                    (assessment_id, user_id),
+                )
+            assessment = cursor.fetchone()
+            if not assessment:
+                raise HTTPException(status_code=404, detail="Assessment not found")
+
+            for table in ("findings", "assessment_chunks", "assessment_frameworks"):
+                cursor.execute(f"DELETE FROM {table} WHERE assessment_id = %s", (assessment_id,))
+            cursor.execute("UPDATE consultations SET assessment_id = NULL WHERE assessment_id = %s", (assessment_id,))
+            cursor.execute("DELETE FROM assessments WHERE id = %s", (assessment_id,))
+
+    return {"message": f"Assessment '{assessment['name']}' deleted."}
+
+
 @app.patch("/findings/{finding_id}")
 def update_finding_review(
     finding_id: int,
@@ -1929,6 +1969,7 @@ async def admin_upload_regulatory_pdf(
         raise HTTPException(status_code=400, detail="Uploaded file is not a valid PDF.")
 
     safe_name = _safe_filename(file.filename)
+    REGULATORY_PDF_DIR.mkdir(parents=True, exist_ok=True)
     dest_path = REGULATORY_PDF_DIR / safe_name
     if dest_path.exists():
         dest_path = REGULATORY_PDF_DIR / f"{uuid.uuid4().hex[:6]}_{safe_name}"
@@ -2495,6 +2536,34 @@ def list_legal_advisors():
 
 SLOT_TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 RESCHEDULE_FREE_WINDOW_HOURS = 48
+SLOT_HOLD_TTL_MINUTES = 30
+
+
+def _release_expired_holds(cursor, ttl_minutes: int = SLOT_HOLD_TTL_MINUTES) -> int:
+    """Lazily cancel abandoned awaiting_payment consultations and release their held slots."""
+    cursor.execute(
+        """
+        UPDATE consultations
+        SET status = 'cancelled',
+            cancelled_at = NOW(),
+            cancelled_reason = 'Payment expired'
+        WHERE status = 'awaiting_payment'
+          AND created_at < NOW() - make_interval(mins => %s)
+        RETURNING id
+        """,
+        (ttl_minutes,),
+    )
+    expired_ids = [r["id"] for r in cursor.fetchall()] if cursor.description else []
+    if expired_ids:
+        cursor.execute(
+            """
+            UPDATE advisor_slots
+            SET status = 'available', consultation_id = NULL
+            WHERE consultation_id = ANY(%s) AND status = 'held'
+            """,
+            (expired_ids,),
+        )
+    return len(expired_ids)
 
 
 def _slot_time_label(hhmm: str) -> str:
@@ -2592,7 +2661,7 @@ def _user_cancel_refund_amount(consult: dict) -> float:
     if status == "requested":
         return paid
     if status == "scheduled":
-        if int(consult.get("reschedule_count") or 0) > 1:
+        if int(consult.get("advisor_reschedule_count") or 0) > 1:
             return paid
         sched = consult.get("scheduled_at")
         if sched:
@@ -2659,7 +2728,7 @@ def _apply_consultation_cancel(
 def _consultation_email_context(cursor, consultation_id: int) -> dict:
     cursor.execute(
         """
-        SELECT u.email, u.full_name, a.name AS assessment_name
+        SELECT u.email, u.full_name, u.notification_prefs, a.name AS assessment_name
         FROM consultations c
         JOIN users u ON u.user_id = c.user_id
         LEFT JOIN assessments a ON a.id = c.assessment_id
@@ -2677,6 +2746,7 @@ def _apply_reschedule(
     new_dt,
     new_time_slot: str,
     new_tz: str,
+    by_advisor: bool = False,
 ) -> None:
     """Move a scheduled consultation to a new slot/time. Releases the old
     advisor slot and occupies the new one."""
@@ -2694,14 +2764,15 @@ def _apply_reschedule(
             "UPDATE advisor_slots SET status = 'booked', consultation_id = %s WHERE id = %s",
             (consult["id"], new_slot_id),
         )
+    count_col = "advisor_reschedule_count" if by_advisor else "reschedule_count"
     cursor.execute(
-        """
+        f"""
         UPDATE consultations
         SET scheduled_at = COALESCE(%s, scheduled_at),
             time_slot = COALESCE(%s, time_slot),
             timezone = COALESCE(%s, timezone),
             slot_id = COALESCE(%s, slot_id),
-            reschedule_count = reschedule_count + 1,
+            {count_col} = {count_col} + 1,
             pending_slot_id = NULL, pending_scheduled_at = NULL,
             pending_time_slot = NULL, pending_timezone = NULL,
             reschedule_requested_by = NULL,
@@ -2718,99 +2789,65 @@ def create_consultation(
     payload: dict = Depends(get_current_payload),
 ):
     user_id = int(payload.get("sub"))
-    scheduled_at = None
-    if data.preferred_date:
-        try:
-            scheduled_at = datetime.fromisoformat(data.preferred_date).replace(tzinfo=timezone.utc)
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid preferred date")
+    if not data.slot_id:
+        raise HTTPException(status_code=400, detail="Please select an available advisor time slot to book a consultation.")
 
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
-            fee_amount = None
-            advisor_name = ""
-            advisor_email = ""
-            if data.advisor_id:
-                cursor.execute(
-                    """
-                    SELECT p.experience_years, p.is_verified, u.full_name, u.email
-                    FROM legal_advisor_profiles p
-                    JOIN users u ON u.user_id = p.user_id
-                    WHERE p.user_id = %s
-                    """,
-                    (data.advisor_id,),
+            _release_expired_holds(cursor)
+            slot_row = _fetch_slot_for_update(cursor, data.slot_id)
+            if not slot_row:
+                raise HTTPException(status_code=404, detail="Selected time slot not found")
+            if data.advisor_id and int(slot_row["advisor_id"]) != int(data.advisor_id):
+                raise HTTPException(status_code=400, detail="This slot does not belong to the selected advisor.")
+            if slot_row["status"] != "available":
+                raise HTTPException(
+                    status_code=409,
+                    detail="This slot was just booked. Please pick another time.",
                 )
-                adv = cursor.fetchone()
-                if not adv:
-                    raise HTTPException(status_code=404, detail="Selected legal advisor not found")
-                if not adv["is_verified"]:
-                    raise HTTPException(status_code=400, detail="This advisor is not yet verified and cannot take consultations.")
-                # Auto-calculate fee based on advisor experience
-                fee_amount = consultation_price_inr(adv.get("experience_years"))
-                advisor_name = adv["full_name"] or ""
-                advisor_email = adv["email"] or ""
 
-            # Optional bookable slot: must belong to the advisor and be free.
-            slot_row = None
-            if data.slot_id:
-                slot_row = _fetch_slot_for_update(cursor, data.slot_id)
-                if not slot_row:
-                    raise HTTPException(status_code=404, detail="Selected time slot not found")
-                if data.advisor_id and int(slot_row["advisor_id"]) != int(data.advisor_id):
-                    raise HTTPException(status_code=400, detail="This slot does not belong to the selected advisor.")
-                if not data.advisor_id:
-                    data.advisor_id = int(slot_row["advisor_id"])
-                    # Re-fetch advisor details now that advisor_id is known.
-                    cursor.execute(
-                        """
-                        SELECT p.experience_years, p.is_verified, u.full_name, u.email
-                        FROM legal_advisor_profiles p
-                        JOIN users u ON u.user_id = p.user_id
-                        WHERE p.user_id = %s
-                        """,
-                        (data.advisor_id,),
-                    )
-                    adv = cursor.fetchone()
-                    if not adv:
-                        raise HTTPException(status_code=404, detail="Selected legal advisor not found")
-                    if not adv["is_verified"]:
-                        raise HTTPException(status_code=400, detail="This advisor is not yet verified and cannot take consultations.")
-                    # Auto-calculate fee based on advisor experience
-                    fee_amount = consultation_price_inr(adv.get("experience_years"))
-                    advisor_name = adv["full_name"] or ""
-                    advisor_email = adv["email"] or ""
-                if slot_row["status"] != "available":
-                    raise HTTPException(
-                        status_code=409,
-                        detail="This slot was just booked. Please pick another time.",
-                    )
+            data.advisor_id = int(slot_row["advisor_id"])
+            tz_name = data.timezone or "Asia/Kolkata"
+            scheduled_at = _slot_start_dt(slot_row["slot_date"], slot_row["start_time"], tz_name)
+            if not scheduled_at:
+                raise HTTPException(status_code=400, detail="Could not read the selected slot time.")
+            data.time_slot = _slot_time_label(slot_row["start_time"])
+            data.preferred_date = slot_row["slot_date"].isoformat()
 
-            # Hybrid model: subscribers get free consultations from allowance, non-subscribers pay directly
-            sub = active_subscription(cursor, user_id)
+            cursor.execute(
+                """
+                SELECT p.experience_years, p.is_verified, u.full_name, u.email
+                FROM legal_advisor_profiles p
+                JOIN users u ON u.user_id = p.user_id
+                WHERE p.user_id = %s
+                """,
+                (data.advisor_id,),
+            )
+            adv = cursor.fetchone()
+            if not adv:
+                raise HTTPException(status_code=404, detail="Selected legal advisor not found")
+            if not adv["is_verified"]:
+                raise HTTPException(status_code=400, detail="This advisor is not yet verified and cannot take consultations.")
+            fee_amount = consultation_price_inr(adv.get("experience_years"))
+            advisor_name = adv["full_name"] or ""
+            advisor_email = adv["email"] or ""
+
+            # Hybrid model: lock active subscription row before consuming free allowance
+            cursor.execute(
+                """
+                SELECT * FROM subscriptions
+                WHERE user_id = %s AND status = 'active' AND expires_at > NOW()
+                ORDER BY expires_at DESC
+                LIMIT 1
+                FOR UPDATE
+                """,
+                (user_id,),
+            )
+            sub = cursor.fetchone()
             allowance = int(sub.get("consultations_allowance") or 0) if sub else 0
             used = int(sub.get("consultations_used") or 0) if sub else 0
-            fee = float(fee_amount) if fee_amount is not None else 0.0
-            is_free = sub and (fee <= 0 or used < allowance)
-
-            # Block obviously conflicting bookings at request time when no
-            # explicit slot was chosen: same advisor within 90 minutes.
-            if scheduled_at and data.advisor_id and not data.slot_id:
-                cursor.execute(
-                    """
-                    SELECT id FROM consultations
-                    WHERE advisor_id = %s
-                      AND status IN ('requested', 'scheduled')
-                      AND scheduled_at IS NOT NULL
-                      AND ABS(EXTRACT(EPOCH FROM (scheduled_at - %s))) < 5400
-                    LIMIT 1
-                    """,
-                    (data.advisor_id, scheduled_at),
-                )
-                if cursor.fetchone():
-                    raise HTTPException(
-                        status_code=409,
-                        detail="This advisor already has a consultation at the requested time. Please pick another slot.",
-                    )
+            fee = float(fee_amount)
+            is_free = bool(sub and used < allowance)
 
             if is_free and fee > 0:
                 cursor.execute(
@@ -2820,7 +2857,7 @@ def create_consultation(
 
             cursor.execute(
                 """
-                SELECT full_name, email FROM users WHERE user_id = %s
+                SELECT full_name, email, notification_prefs FROM users WHERE user_id = %s
                 """,
                 (user_id,),
             )
@@ -2934,14 +2971,15 @@ def create_consultation(
     # Notification emails in background threads — never block the request.
     def _notify():
         try:
-            send_consultation_requested_email(
-                client.get("email") or "",
-                client.get("full_name") or "",
-                assessment_name,
-                advisor_name,
-                scheduled_at=data.preferred_date or "",
-                time_slot=data.time_slot or "",
-            )
+            if _wants_email(client.get("notification_prefs"), "notify_consultations"):
+                send_consultation_requested_email(
+                    client.get("email") or "",
+                    client.get("full_name") or "",
+                    assessment_name,
+                    advisor_name,
+                    scheduled_at=data.preferred_date or "",
+                    time_slot=data.time_slot or "",
+                )
             send_consultation_advisor_email(
                 advisor_email,
                 advisor_name,
@@ -2970,13 +3008,14 @@ def list_my_consultations(payload: dict = Depends(get_current_payload)):
 
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            _release_expired_holds(cursor)
             cursor.execute(
                 """
                 SELECT c.id, c.advisor_id, c.assessment_id, c.query, c.scheduled_at,
                        c.timezone, c.time_slot, c.fee_amount, c.paid_amount, c.status,
-                       c.advisor_response, c.meeting_link, c.cancelled_reason,
+                       c.advisor_response, c.citations, c.meeting_link, c.cancelled_reason,
                        c.responded_at, c.completed_at, c.cancelled_at, c.created_at,
-                       c.slot_id, c.reschedule_count, c.refund_amount,
+                       c.slot_id, c.reschedule_count, c.advisor_reschedule_count, c.refund_amount,
                        c.pending_scheduled_at, c.pending_time_slot,
                        c.pending_timezone, c.reschedule_requested_by,
                        u.full_name AS advisor_name,
@@ -3014,12 +3053,14 @@ def list_my_consultations(payload: dict = Depends(get_current_payload)):
                 "paid_amount": float(r["paid_amount"]) if r["paid_amount"] is not None else 0.0,
                 "status": r["status"],
                 "advisor_response": r["advisor_response"] or "",
+                "citations": r.get("citations") or "",
                 "meeting_link": r["meeting_link"] or "",
                 "cancelled_reason": r["cancelled_reason"] or "",
                 "payment_order_id": r["payment_order_id"] if r["status"] == "awaiting_payment" else None,
                 "payment_amount": float(r["payment_amount"]) if r["payment_amount"] is not None else None,
                 "slot_id": r["slot_id"],
                 "reschedule_count": int(r["reschedule_count"] or 0),
+                "advisor_reschedule_count": int(r.get("advisor_reschedule_count") or 0),
                 "refund_amount": float(r["refund_amount"]) if r["refund_amount"] is not None else None,
                 "pending_reschedule": (
                     {
@@ -3095,9 +3136,11 @@ def get_my_consultation(consultation_id: int, payload: dict = Depends(get_curren
         "fee_amount": float(r["fee_amount"]) if r["fee_amount"] is not None else None,
         "paid_amount": float(r["paid_amount"]) if r["paid_amount"] is not None else 0.0,
         "advisor_response": r["advisor_response"] or "",
+        "citations": r.get("citations") or "",
         "cancelled_reason": r["cancelled_reason"] or "",
         "slot_id": r["slot_id"],
         "reschedule_count": int(r["reschedule_count"] or 0),
+        "advisor_reschedule_count": int(r.get("advisor_reschedule_count") or 0),
         "refund_amount": float(r["refund_amount"]) if r["refund_amount"] is not None else None,
         "pending_reschedule": (
             {
@@ -3176,6 +3219,7 @@ def resume_consultation_payment(consultation_id: int, payload: dict = Depends(ge
     user_id = int(payload.get("sub"))
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            _release_expired_holds(cursor)
             result = _consultation_payment_checkout(cursor, consultation_id, user_id)
     if result.get("already_paid"):
         return {"message": "Payment already received — consultation confirmed.", "already_paid": True}
@@ -3199,7 +3243,8 @@ def cancel_my_consultation(
             cursor.execute(
                 """
                 SELECT id, status, user_id, advisor_id, assessment_id, payment_id,
-                       fee_amount, paid_amount, scheduled_at, reschedule_count
+                       fee_amount, paid_amount, scheduled_at, reschedule_count,
+                       advisor_reschedule_count
                 FROM consultations WHERE id = %s
                 """,
                 (consultation_id,),
@@ -3221,6 +3266,8 @@ def cancel_my_consultation(
 
     def _notify():
         try:
+            if not _wants_email(ctx.get("notification_prefs"), "notify_consultations"):
+                return
             note = "Your consultation was cancelled."
             if refund_issued:
                 note += f" ₹{refund_amount:,.2f} is being refunded to your original payment method."
@@ -3254,12 +3301,17 @@ def cancel_my_consultation(
 # Advisor availability slots
 # ---------------------------------------------------------------------------
 
-def _month_bounds(month: Optional[str]):
-    """'YYYY-MM' -> (start_date, end_date_exclusive). Defaults to current month."""
+def _month_bounds(month: Optional[str], tz_name: str = "Asia/Kolkata"):
+    """'YYYY-MM' -> (start_date, end_date_exclusive). Defaults to current month in tz_name."""
     try:
-        start = datetime.strptime(month, "%Y-%m").date().replace(day=1) if month else datetime.now(timezone.utc).date().replace(day=1)
+        tz = ZoneInfo(tz_name or "Asia/Kolkata")
+    except Exception:
+        tz = timezone.utc
+    now_local = datetime.now(tz).date()
+    try:
+        start = datetime.strptime(month, "%Y-%m").date().replace(day=1) if month else now_local.replace(day=1)
     except ValueError:
-        start = datetime.now(timezone.utc).date().replace(day=1)
+        start = now_local.replace(day=1)
     if start.month == 12:
         end = start.replace(year=start.year + 1, month=1)
     else:
@@ -3267,16 +3319,28 @@ def _month_bounds(month: Optional[str]):
     return start, end
 
 
+def _is_slot_in_future(slot_date, start_time: str, tz_name: str = "Asia/Kolkata") -> bool:
+    """Return True if the slot's start datetime is strictly in the future (real-time)."""
+    dt_utc = _slot_start_dt(slot_date, start_time, tz_name or "Asia/Kolkata")
+    if not dt_utc:
+        return False
+    return dt_utc > datetime.now(timezone.utc)
+
+
 @app.get("/advisors/{advisor_id}/slots")
 def list_advisor_bookable_slots(
     advisor_id: int,
     month: Optional[str] = None,
+    tz: Optional[str] = "Asia/Kolkata",
     payload: dict = Depends(get_current_payload),
 ):
-    """Available bookable slots for an advisor in a given month (YYYY-MM)."""
-    start, end = _month_bounds(month)
+    """Real-time available future bookable slots for an advisor in a given month (YYYY-MM)."""
+    tz_name = (tz or "Asia/Kolkata").strip() or "Asia/Kolkata"
+    start, end = _month_bounds(month, tz_name)
+    now_utc = datetime.now(timezone.utc)
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            _release_expired_holds(cursor)
             cursor.execute(
                 """
                 SELECT id, slot_date, start_time, end_time
@@ -3288,30 +3352,41 @@ def list_advisor_bookable_slots(
                 (advisor_id, start, end),
             )
             rows = cursor.fetchall()
+    slots = []
+    for r in rows:
+        dt_utc = _slot_start_dt(r["slot_date"], r["start_time"], tz_name)
+        if not dt_utc or dt_utc <= now_utc:
+            continue
+        slots.append({
+            "id": r["id"],
+            "date": r["slot_date"].isoformat(),
+            "start_time": r["start_time"],
+            "end_time": r["end_time"],
+            "label": _slot_time_label(r["start_time"]),
+            "end_label": _slot_time_label(r["end_time"]),
+            "starts_at_utc": dt_utc.isoformat(),
+        })
     return {
-        "slots": [
-            {
-                "id": r["id"],
-                "date": r["slot_date"].isoformat(),
-                "start_time": r["start_time"],
-                "end_time": r["end_time"],
-                "label": _slot_time_label(r["start_time"]),
-            }
-            for r in rows
-        ]
+        "timezone": tz_name,
+        "server_time_utc": now_utc.isoformat(),
+        "slots": slots,
     }
 
 
 @app.get("/legal/advisor-slots")
 def list_my_advisor_slots(
     month: Optional[str] = None,
+    tz: Optional[str] = "Asia/Kolkata",
     payload: dict = Depends(require_role("legal_advisor", "admin")),
 ):
-    """Advisor's own slots (all statuses) for the availability manager."""
+    """Advisor's own slots (all statuses) with real-time is_past flag."""
     advisor_id = int(payload.get("sub"))
-    start, end = _month_bounds(month)
+    tz_name = (tz or "Asia/Kolkata").strip() or "Asia/Kolkata"
+    start, end = _month_bounds(month, tz_name)
+    now_utc = datetime.now(timezone.utc)
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            _release_expired_holds(cursor)
             cursor.execute(
                 """
                 SELECT id, slot_date, start_time, end_time, status, consultation_id
@@ -3322,19 +3397,24 @@ def list_my_advisor_slots(
                 (advisor_id, start, end),
             )
             rows = cursor.fetchall()
+    slots = []
+    for r in rows:
+        dt_utc = _slot_start_dt(r["slot_date"], r["start_time"], tz_name)
+        slots.append({
+            "id": r["id"],
+            "date": r["slot_date"].isoformat(),
+            "start_time": r["start_time"],
+            "end_time": r["end_time"],
+            "status": r["status"],
+            "consultation_id": r["consultation_id"],
+            "label": _slot_time_label(r["start_time"]),
+            "end_label": _slot_time_label(r["end_time"]),
+            "is_past": (not dt_utc) or dt_utc <= now_utc,
+        })
     return {
-        "slots": [
-            {
-                "id": r["id"],
-                "date": r["slot_date"].isoformat(),
-                "start_time": r["start_time"],
-                "end_time": r["end_time"],
-                "status": r["status"],
-                "consultation_id": r["consultation_id"],
-                "label": _slot_time_label(r["start_time"]),
-            }
-            for r in rows
-        ]
+        "timezone": tz_name,
+        "server_time_utc": now_utc.isoformat(),
+        "slots": slots,
     }
 
 
@@ -3343,28 +3423,33 @@ def create_advisor_slots(
     data: AdvisorSlotsBulkCreate,
     payload: dict = Depends(require_role("legal_advisor", "admin")),
 ):
-    """Advisor publishes bookable slots. Existing (date,time) pairs are skipped."""
+    """Advisor publishes one or many bookable slots. Past times (real-time) and
+    existing (date, start_time) pairs are skipped automatically."""
     advisor_id = int(payload.get("sub"))
-    today = datetime.now(timezone.utc).date()
+    tz_name = (data.timezone or "Asia/Kolkata").strip() or "Asia/Kolkata"
+    now_utc = datetime.now(timezone.utc)
     added = 0
-    skipped = 0
+    skipped_past = 0
+    skipped_existing = 0
+    skipped_invalid = 0
 
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
-            for s in data.slots[:200]:
+            for s in data.slots[:500]:
                 try:
                     slot_date = datetime.strptime(s.slot_date, "%Y-%m-%d").date()
                 except ValueError:
-                    skipped += 1
-                    continue
-                if slot_date < today:
-                    skipped += 1
+                    skipped_invalid += 1
                     continue
                 if not (SLOT_TIME_RE.match(s.start_time or "") and SLOT_TIME_RE.match(s.end_time or "")):
-                    skipped += 1
+                    skipped_invalid += 1
                     continue
                 if s.end_time <= s.start_time:
-                    skipped += 1
+                    skipped_invalid += 1
+                    continue
+                dt_utc = _slot_start_dt(slot_date, s.start_time, tz_name)
+                if not dt_utc or dt_utc <= now_utc:
+                    skipped_past += 1
                     continue
                 cursor.execute(
                     """
@@ -3377,8 +3462,48 @@ def create_advisor_slots(
                 if cursor.rowcount:
                     added += 1
                 else:
-                    skipped += 1
-    return {"message": f"{added} slot(s) published.", "added": added, "skipped": skipped}
+                    skipped_existing += 1
+
+    notes = []
+    if skipped_existing:
+        notes.append(f"{skipped_existing} already published")
+    if skipped_past:
+        notes.append(f"{skipped_past} in the past")
+    if skipped_invalid:
+        notes.append(f"{skipped_invalid} invalid")
+    suffix = f" ({', '.join(notes)} skipped)" if notes else ""
+    return {
+        "message": f"{added} slot(s) published{suffix}.",
+        "added": added,
+        "skipped": skipped_past + skipped_existing + skipped_invalid,
+        "skipped_past": skipped_past,
+        "skipped_existing": skipped_existing,
+    }
+
+
+@app.post("/legal/advisor-slots/delete-bulk")
+def delete_advisor_slots_bulk(
+    data: AdvisorSlotsBulkDelete,
+    payload: dict = Depends(require_role("legal_advisor", "admin")),
+):
+    """Remove multiple unbooked ('available') slots in one request."""
+    advisor_id = int(payload.get("sub"))
+    ids = [int(i) for i in (data.slot_ids or [])[:500]]
+    if not ids:
+        return {"message": "No slots selected.", "removed": 0}
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                DELETE FROM advisor_slots
+                WHERE advisor_id = %s
+                  AND status = 'available'
+                  AND id = ANY(%s)
+                """,
+                (advisor_id, ids),
+            )
+            removed = cursor.rowcount or 0
+    return {"message": f"{removed} available slot(s) removed.", "removed": removed}
 
 
 @app.delete("/legal/advisor-slots/{slot_id}")
@@ -3430,12 +3555,13 @@ def reschedule_my_consultation(
     payload: dict = Depends(get_current_payload),
 ):
     """User reschedules a scheduled consultation.
-    First reschedule is free when done >= 48h before the meeting; otherwise a
-    reschedule fee (the consultation fee) is charged via Razorpay first."""
+    One free reschedule is allowed >= 48h before the meeting; after that,
+    cancel the consultation and book a new slot."""
     user_id = int(payload.get("sub"))
 
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            _release_expired_holds(cursor)
             cursor.execute(
                 """
                 SELECT id, status, user_id, advisor_id, assessment_id, slot_id,
@@ -3453,88 +3579,50 @@ def reschedule_my_consultation(
             if consult.get("pending_scheduled_at"):
                 raise HTTPException(status_code=400, detail="A reschedule is already pending. Accept or decline it first.")
 
-            slot, new_dt, new_label, new_tz = _resolve_reschedule_target(cursor, consult, data.slot_id)
-
             sched = consult.get("scheduled_at")
             if sched and sched.tzinfo is None:
                 sched = sched.replace(tzinfo=timezone.utc)
             hours_left = ((sched - datetime.now(timezone.utc)).total_seconds() / 3600) if sched else 0
-            is_free = int(consult.get("reschedule_count") or 0) == 0 and hours_left >= RESCHEDULE_FREE_WINDOW_HOURS
+            if int(consult.get("reschedule_count") or 0) >= 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail="You have already used your 1 free reschedule. Please cancel and book a new slot instead.",
+                )
+            if hours_left < RESCHEDULE_FREE_WINDOW_HOURS:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Free rescheduling is only available at least 48 hours before the meeting. Please cancel and book a new slot instead.",
+                )
 
-            if is_free:
-                _apply_reschedule(cursor, consult, slot, new_dt, new_label, new_tz)
-                ctx = _consultation_email_context(cursor, consultation_id)
-                advisor_name = ""
-                cursor.execute("SELECT full_name FROM users WHERE user_id = %s", (consult.get("advisor_id") or 0,))
-                adv = cursor.fetchone() or {}
-                advisor_name = adv.get("full_name") or ""
-                sched_str = new_dt.strftime("%d %b %Y, %H:%M UTC")
+            slot, new_dt, new_label, new_tz = _resolve_reschedule_target(cursor, consult, data.slot_id)
+            _apply_reschedule(cursor, consult, slot, new_dt, new_label, new_tz, by_advisor=False)
+            ctx = _consultation_email_context(cursor, consultation_id)
+            cursor.execute("SELECT full_name FROM users WHERE user_id = %s", (consult.get("advisor_id") or 0,))
+            adv = cursor.fetchone() or {}
+            advisor_name = adv.get("full_name") or ""
+            sched_str = new_dt.strftime("%d %b %Y, %H:%M UTC")
 
-                def _notify():
-                    try:
-                        send_consultation_update_email(
-                            ctx.get("email") or "", ctx.get("full_name") or "",
-                            ctx.get("assessment_name") or "General query", "scheduled",
-                            advisor_name=advisor_name,
-                            scheduled_at=sched_str, time_slot=new_label,
-                            advisor_response="Your consultation was rescheduled to the new time shown above.",
-                        )
-                    except Exception as exc:
-                        logger.warning("Reschedule email failed: %s", exc)
-                threading.Thread(target=_notify, daemon=True).start()
+            def _notify():
+                try:
+                    if not _wants_email(ctx.get("notification_prefs"), "notify_consultations"):
+                        return
+                    send_consultation_update_email(
+                        ctx.get("email") or "", ctx.get("full_name") or "",
+                        ctx.get("assessment_name") or "General query", "scheduled",
+                        advisor_name=advisor_name,
+                        scheduled_at=sched_str, time_slot=new_label,
+                        advisor_response="Your consultation was rescheduled to the new time shown above.",
+                    )
+                except Exception as exc:
+                    logger.warning("Reschedule email failed: %s", exc)
+            threading.Thread(target=_notify, daemon=True).start()
 
-                return {
-                    "message": "Consultation rescheduled.",
-                    "consultation_id": consultation_id,
-                    "scheduled_at": new_dt.isoformat(),
-                    "time_slot": new_label,
-                    "free": True,
-                }
-
-            # Paid reschedule: park the target as pending and open a Razorpay order.
-            fee = float(consult.get("fee_amount") or consult.get("paid_amount") or 0)
-            if fee <= 0:
-                fee = 1000.0
-            cursor.execute(
-                """
-                INSERT INTO payments (user_id, amount, status, kind, assessment_id)
-                VALUES (%s, %s, 'pending', 'consultation_reschedule', %s)
-                RETURNING id
-                """,
-                (user_id, fee, consult.get("assessment_id")),
-            )
-            payment_row = cursor.fetchone()
-            receipt = f"drishti_resched_{user_id}_{consultation_id}_{int(datetime.now(timezone.utc).timestamp())}"
-            order = _create_razorpay_order(
-                int(round(fee * 100)), receipt,
-                {"user_id": str(user_id), "product": "consultation_reschedule",
-                 "consultation_id": str(consultation_id)},
-            )
-            cursor.execute(
-                "UPDATE payments SET razorpay_order_id = %s WHERE id = %s",
-                (order["id"], payment_row["id"]),
-            )
-            cursor.execute(
-                """
-                UPDATE consultations
-                SET pending_slot_id = %s, pending_scheduled_at = %s,
-                    pending_time_slot = %s, pending_timezone = %s,
-                    reschedule_requested_by = 'user',
-                    reschedule_fee_payment_id = %s
-                WHERE id = %s
-                """,
-                (slot["id"], new_dt, new_label, new_tz, payment_row["id"], consultation_id),
-            )
-            key_id, _ = _razorpay_keys()
             return {
-                "message": "A reschedule fee applies for this change. Complete payment to confirm the new slot.",
-                "payment_required": True,
+                "message": "Consultation rescheduled.",
                 "consultation_id": consultation_id,
-                "order_id": order["id"],
-                "key_id": key_id,
-                "amount": order["amount"],
-                "currency": order["currency"],
-                "fee_amount": fee,
+                "scheduled_at": new_dt.isoformat(),
+                "time_slot": new_label,
+                "free": True,
             }
 
 
@@ -3576,12 +3664,14 @@ def respond_to_reschedule(
                     slot = _fetch_slot_for_update(cursor, consult["pending_slot_id"])
                     if not slot or slot["status"] != "available":
                         raise HTTPException(status_code=409, detail="The proposed slot is no longer available. Please ask the advisor to propose another time.")
-                _apply_reschedule(cursor, consult, slot, new_dt, new_label, new_tz)
+                _apply_reschedule(cursor, consult, slot, new_dt, new_label, new_tz, by_advisor=True)
                 ctx = _consultation_email_context(cursor, consultation_id)
                 sched_str = new_dt.strftime("%d %b %Y, %H:%M UTC") if new_dt else ""
 
                 def _notify():
                     try:
+                        if not _wants_email(ctx.get("notification_prefs"), "notify_consultations"):
+                            return
                         send_consultation_update_email(
                             ctx.get("email") or "", ctx.get("full_name") or "",
                             ctx.get("assessment_name") or "General query", "scheduled",
@@ -3608,6 +3698,8 @@ def respond_to_reschedule(
 
     def _notify_decline():
         try:
+            if not _wants_email(ctx.get("notification_prefs"), "notify_consultations"):
+                return
             note = "You declined the advisor's proposed new time, so the consultation was cancelled."
             if outcome["refund_issued"]:
                 note += f" ₹{refund_amount:,.2f} is being refunded to your original payment method."
@@ -3748,7 +3840,6 @@ def ask_drishti_ai(
                   AND rd.is_deleted = FALSE
                   AND rd.status = 'active'
                 ORDER BY rr.id
-                LIMIT 120
                 """
             )
             clauses = cursor.fetchall()
@@ -3859,6 +3950,7 @@ def list_advisor_consultations(payload: dict = Depends(require_role("legal_advis
 
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            _release_expired_holds(cursor)
             if role == "admin":
                 where_clause = ""
                 params = ()
@@ -3875,9 +3967,9 @@ def list_advisor_consultations(payload: dict = Depends(require_role("legal_advis
                 f"""
                 SELECT c.id, c.user_id, c.advisor_id, c.assessment_id, c.query,
                        c.scheduled_at, c.timezone, c.time_slot, c.fee_amount,
-                       c.paid_amount, c.status, c.advisor_response, c.meeting_link,
+                       c.paid_amount, c.status, c.advisor_response, c.citations, c.meeting_link,
                        c.responded_at, c.completed_at, c.created_at,
-                       c.reschedule_count, c.pending_scheduled_at,
+                       c.reschedule_count, c.advisor_reschedule_count, c.pending_scheduled_at,
                        c.pending_time_slot, c.reschedule_requested_by,
                        u.full_name AS client_name, u.email AS client_email,
                        u.organisation AS workspace,
@@ -3915,8 +4007,10 @@ def list_advisor_consultations(payload: dict = Depends(require_role("legal_advis
                 "paid_amount": float(r["paid_amount"]) if r["paid_amount"] is not None else 0.0,
                 "status": r["status"],
                 "advisor_response": r["advisor_response"] or "",
+                "citations": r.get("citations") or "",
                 "meeting_link": r["meeting_link"] or "",
                 "reschedule_count": int(r["reschedule_count"] or 0),
+                "advisor_reschedule_count": int(r.get("advisor_reschedule_count") or 0),
                 "pending_reschedule": (
                     {
                         "scheduled_at": r["pending_scheduled_at"].isoformat() if r["pending_scheduled_at"] else None,
@@ -3951,12 +4045,6 @@ def update_advisor_consultation(
     advisor_id = int(payload.get("sub"))
 
     scheduled_dt = None
-    if data.scheduled_at:
-        try:
-            scheduled_dt = datetime.fromisoformat(data.scheduled_at).replace(tzinfo=timezone.utc)
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid scheduled_at date")
-
     refund_issued = False
     slot_restored = False
 
@@ -3995,21 +4083,9 @@ def update_advisor_consultation(
                         status_code=400,
                         detail=f"Cannot move a consultation from '{current_status}' to '{data.status}'.",
                     )
-            elif (
-                data.status == "scheduled"
-                and scheduled_dt
-                and current.get("scheduled_at")
-                and scheduled_dt.date() != current["scheduled_at"].date()
-            ):
-                raise HTTPException(
-                    status_code=400,
-                    detail="Use the reschedule endpoint to move an already-scheduled consultation to a different day.",
-                )
 
-            # Double-booking guard: when confirming a slot, reject if the advisor
-            # already has a scheduled consultation within 90 minutes.
             effective_advisor = current.get("advisor_id") or advisor_id
-            target_dt = scheduled_dt or current.get("scheduled_at")
+            target_dt = current.get("scheduled_at")
             if data.status == "scheduled" and target_dt and effective_advisor:
                 cursor.execute(
                     """
@@ -4034,9 +4110,8 @@ def update_advisor_consultation(
                 UPDATE consultations
                 SET status = %s,
                     advisor_response = %s,
+                    citations = COALESCE(%s, citations),
                     advisor_id = COALESCE(advisor_id, %s),
-                    scheduled_at = COALESCE(%s, scheduled_at),
-                    time_slot = COALESCE(%s, time_slot),
                     meeting_link = COALESCE(%s, meeting_link),
                     responded_at = COALESCE(responded_at, NOW()),
                     completed_at = CASE WHEN %s = 'completed' AND status <> 'completed'
@@ -4046,14 +4121,13 @@ def update_advisor_consultation(
                     cancelled_reason = CASE WHEN %s = 'cancelled' AND status <> 'cancelled'
                                             THEN 'Cancelled by advisor' ELSE cancelled_reason END
                 WHERE id = %s
-                RETURNING id, status, advisor_response, scheduled_at, time_slot, meeting_link
+                RETURNING id, status, advisor_response, citations, scheduled_at, time_slot, meeting_link
                 """,
                 (
                     data.status,
                     (data.advisor_response or "").strip(),
+                    data.citations.strip() if data.citations is not None else None,
                     advisor_id,
-                    scheduled_dt,
-                    data.time_slot,
                     data.meeting_link,
                     data.status,
                     data.status,
@@ -4082,7 +4156,7 @@ def update_advisor_consultation(
             # Gather context for the user notification email
             cursor.execute(
                 """
-                SELECT u.email, u.full_name, a.name AS assessment_name
+                SELECT u.email, u.full_name, u.notification_prefs, a.name AS assessment_name
                 FROM consultations c
                 JOIN users u ON u.user_id = c.user_id
                 LEFT JOIN assessments a ON a.id = c.assessment_id
@@ -4093,7 +4167,7 @@ def update_advisor_consultation(
             ctx = cursor.fetchone() or {}
             cursor.execute(
                 "SELECT full_name FROM users WHERE user_id = %s",
-                (advisor_id,),
+                (effective_advisor,),
             )
             adv_row = cursor.fetchone() or {}
 
@@ -4106,6 +4180,8 @@ def update_advisor_consultation(
 
     def _notify():
         try:
+            if not _wants_email(ctx.get("notification_prefs"), "notify_consultations"):
+                return
             send_consultation_update_email(
                 ctx.get("email") or "",
                 ctx.get("full_name") or "",
@@ -4164,29 +4240,26 @@ def advisor_propose_reschedule(
                 raise HTTPException(status_code=400, detail="A reschedule is already pending for this consultation.")
 
             new_dt = None
-            new_label = data.time_slot or ""
+            new_label = ""
             new_tz = consult.get("timezone") or "Asia/Kolkata"
             pending_slot_id = None
 
-            if data.slot_id:
-                slot = _fetch_slot_for_update(cursor, data.slot_id)
-                if not slot:
-                    raise HTTPException(status_code=404, detail="Selected time slot not found")
-                if consult.get("advisor_id") and int(slot["advisor_id"]) != int(consult["advisor_id"]):
-                    raise HTTPException(status_code=400, detail="This slot does not belong to this advisor.")
-                if slot["status"] != "available":
-                    raise HTTPException(status_code=409, detail="This slot is no longer available.")
-                pending_slot_id = slot["id"]
-                new_dt = _slot_start_dt(slot["slot_date"], slot["start_time"], new_tz)
-                new_label = new_label or _slot_time_label(slot["start_time"])
-            elif data.scheduled_at:
-                try:
-                    new_dt = datetime.fromisoformat(data.scheduled_at).replace(tzinfo=timezone.utc)
-                except ValueError:
-                    raise HTTPException(status_code=400, detail="Invalid scheduled_at date")
+            if not data.slot_id:
+                raise HTTPException(status_code=400, detail="Please choose an available published slot (slot_id) to propose a reschedule.")
 
+            _release_expired_holds(cursor)
+            slot = _fetch_slot_for_update(cursor, data.slot_id)
+            if not slot:
+                raise HTTPException(status_code=404, detail="Selected time slot not found")
+            if consult.get("advisor_id") and int(slot["advisor_id"]) != int(consult["advisor_id"]):
+                raise HTTPException(status_code=400, detail="This slot does not belong to this advisor.")
+            if slot["status"] != "available":
+                raise HTTPException(status_code=409, detail="This slot is no longer available.")
+            pending_slot_id = slot["id"]
+            new_dt = _slot_start_dt(slot["slot_date"], slot["start_time"], new_tz)
             if not new_dt:
-                raise HTTPException(status_code=400, detail="Provide a slot_id or scheduled_at for the new time.")
+                raise HTTPException(status_code=400, detail="Could not read the selected slot time.")
+            new_label = _slot_time_label(slot["start_time"])
 
             cursor.execute(
                 """
@@ -4206,6 +4279,8 @@ def advisor_propose_reschedule(
 
     def _notify():
         try:
+            if not _wants_email(ctx.get("notification_prefs"), "notify_consultations"):
+                return
             send_consultation_reschedule_email(
                 ctx.get("email") or "", ctx.get("full_name") or "",
                 ctx.get("assessment_name") or "General query",
@@ -4232,7 +4307,7 @@ def get_legal_advisor_profile(payload: dict = Depends(require_role("legal_adviso
             cursor.execute(
                 """
                 SELECT u.user_id, u.full_name, u.email,
-                       p.bar_id, p.specialization, p.consultation_fee, p.is_verified
+                       p.bar_id, p.specialization, p.experience_years, p.consultation_fee, p.is_verified
                 FROM users u
                 LEFT JOIN legal_advisor_profiles p ON p.user_id = u.user_id
                 WHERE u.user_id = %s
@@ -4281,7 +4356,7 @@ def update_legal_advisor_profile(
             cursor.execute(
                 """
                 INSERT INTO legal_advisor_profiles (user_id, bar_id, specialization, experience_years, consultation_fee, is_verified)
-                VALUES (%s, %s, %s, %s, %s, TRUE)
+                VALUES (%s, %s, %s, %s, %s, FALSE)
                 ON CONFLICT (user_id) DO UPDATE SET
                     bar_id = EXCLUDED.bar_id,
                     specialization = EXCLUDED.specialization,
@@ -4413,7 +4488,7 @@ def admin_list_support_tickets(payload: dict = Depends(require_role("admin"))):
             cursor.execute(
                 """
                 SELECT id, user_id, name, email, organisation, enquiry_type,
-                       subject, description, status, created_at
+                       subject, description, status, admin_reply, replied_at, created_at
                 FROM support_tickets
                 ORDER BY created_at DESC
                 """
@@ -4433,23 +4508,46 @@ def admin_update_support_ticket(
     if data.status not in allowed:
         raise HTTPException(status_code=400, detail="Invalid ticket status")
 
+    actor_id = int(payload.get("sub"))
+    reply_text = data.admin_reply.strip() if data.admin_reply and data.admin_reply.strip() else None
+
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(
                 """
                 UPDATE support_tickets
-                SET status = %s
+                SET status = %s,
+                    admin_reply = COALESCE(%s, admin_reply),
+                    replied_at = CASE WHEN %s IS NOT NULL THEN NOW() ELSE replied_at END,
+                    replied_by = CASE WHEN %s IS NOT NULL THEN %s ELSE replied_by END
                 WHERE id = %s
-                RETURNING id, status
+                RETURNING id, name, email, subject, status, admin_reply, replied_at
                 """,
-                (data.status, ticket_id),
+                (data.status, reply_text, reply_text, reply_text, actor_id, ticket_id),
             )
             updated = cursor.fetchone()
 
     if not updated:
         raise HTTPException(status_code=404, detail="Ticket not found")
 
-    return {"message": f"Ticket #{ticket_id} updated to {updated['status']}.", "ticket": updated}
+    if reply_text and updated.get("email"):
+        threading.Thread(
+            target=send_support_reply_email,
+            args=(
+                updated["email"],
+                updated.get("name") or "",
+                updated["id"],
+                updated.get("subject") or "Support Query",
+                updated["status"],
+                reply_text,
+            ),
+            daemon=True,
+        ).start()
+
+    return {
+        "message": f"Ticket #{ticket_id} updated to {updated['status']}" + (" and reply emailed." if reply_text and updated.get("email") else "."),
+        "ticket": updated,
+    }
 
 
 @app.get("/admin/billing")

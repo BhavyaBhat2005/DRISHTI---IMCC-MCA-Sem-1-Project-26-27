@@ -426,11 +426,29 @@ def _split_long_text(text, max_chars, overlap_chars):
     return chunks
 
 
+_NEGATION_PREFIX_RE = re.compile(
+    r"(?:\b(?:not|never|without|neither|nor|cannot|can't|don't|doesn't|do\s+not|does\s+not|no)\b)\s+(?:\w+\s+){0,2}$",
+    re.IGNORECASE,
+)
+
+
 def _keyword_matches(text_lower, keywords):
+    """Match keywords on word boundaries and ignore directly negated mentions
+    (e.g. 'we do not encrypt' should not count as matching 'encrypt')."""
     found = []
     for kw in keywords:
-        if kw in text_lower:
+        kw_l = kw.strip().lower()
+        if not kw_l:
+            continue
+        pattern = re.compile(r"(?<!\w)" + re.escape(kw_l) + r"(?!\w)")
+        skip_neg = kw_l.startswith(("no ", "not ", "do not ", "does not ", "never ", "without "))
+        for match in pattern.finditer(text_lower):
+            if not skip_neg:
+                prefix = text_lower[max(0, match.start() - 32):match.start()]
+                if _NEGATION_PREFIX_RE.search(prefix):
+                    continue
             found.append(kw)
+            break
     return found
 
 

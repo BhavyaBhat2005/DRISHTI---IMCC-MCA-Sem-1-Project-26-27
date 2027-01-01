@@ -350,6 +350,7 @@ def create_order(
             )
             cursor.fetchone()
 
+    key_id, _ = _razorpay_keys()
     return {
         "order_id": order["id"],
         "key_id": key_id,
@@ -416,6 +417,28 @@ def verify_payment(
             )
             updated = cursor.fetchone()
             if not updated:
+                # Webhook may have already fulfilled this order — return idempotent success
+                cursor.execute(
+                    """
+                    SELECT id, plan, kind, amount, status, receipt_no
+                    FROM payments
+                    WHERE razorpay_order_id = %s AND user_id = %s
+                    """,
+                    (data.razorpay_order_id, user_id),
+                )
+                existing_pay = cursor.fetchone()
+                if existing_pay and existing_pay.get("status") == "paid":
+                    return {
+                        "message": "Payment already confirmed.",
+                        "kind": existing_pay.get("kind") or "subscription",
+                        "plan": existing_pay.get("plan"),
+                        "payment_id": existing_pay["id"],
+                        "receipt_no": existing_pay.get("receipt_no"),
+                        "amount": float(existing_pay["amount"]) if existing_pay.get("amount") is not None else None,
+                        "already_processed": True,
+                        "payer_email": payer_email,
+                        "payer_phone": payer_phone,
+                    }
                 raise HTTPException(status_code=404, detail="Payment order not found")
 
             payment_id = updated["id"]
@@ -534,7 +557,8 @@ def _activate_subscription(
 
     cursor.execute(
         """
-        SELECT expires_at FROM subscriptions
+        SELECT expires_at, consultations_allowance, consultations_used
+        FROM subscriptions
         WHERE user_id = %s AND status = 'active' AND expires_at > NOW()
         ORDER BY expires_at DESC
         LIMIT 1
@@ -546,6 +570,11 @@ def _activate_subscription(
     if base.tzinfo is None:
         base = base.replace(tzinfo=timezone.utc)
     expires_at = base + timedelta(days=plan_cfg["duration_days"])
+    carry_over_consults = (
+        max(0, int(existing.get("consultations_allowance") or 0) - int(existing.get("consultations_used") or 0))
+        if existing else 0
+    )
+    total_consults_allowance = plan_cfg["consultations"] + carry_over_consults
 
     cursor.execute(
         """
@@ -566,7 +595,7 @@ def _activate_subscription(
         """,
         (
             user_id, plan, order_id, payment_id,
-            plan_cfg["credits"], plan_cfg["consultations"], expires_at,
+            plan_cfg["credits"], total_consults_allowance, expires_at,
         ),
     )
 
@@ -585,6 +614,13 @@ def _activate_subscription(
         (receipt_no, payment_ref_id),
     )
     return plan_cfg, expires_at, receipt_no
+
+
+def _wants_consult_email(prefs) -> bool:
+    if not isinstance(prefs, dict):
+        return True
+    val = prefs.get("notify_consultations")
+    return True if val is None else bool(val)
 
 
 def _activate_consultation_payment(cursor, payment_row: dict) -> Optional[dict]:
@@ -626,7 +662,7 @@ def _activate_consultation_payment(cursor, payment_row: dict) -> Optional[dict]:
                     (payment_row["id"],),
                 )
                 cursor.execute(
-                    "SELECT full_name, email FROM users WHERE user_id = %s",
+                    "SELECT full_name, email, notification_prefs FROM users WHERE user_id = %s",
                     (cancelled["user_id"],),
                 )
                 client = cursor.fetchone() or {}
@@ -644,6 +680,7 @@ def _activate_consultation_payment(cursor, payment_row: dict) -> Optional[dict]:
                     "refunded": True,
                     "client_email": client.get("email") or "",
                     "client_name": client.get("full_name") or "",
+                    "notify_client": _wants_consult_email(client.get("notification_prefs")),
                     "assessment_name": assessment_name,
                     "amount": float(payment_row.get("amount") or 0),
                 }
@@ -657,7 +694,7 @@ def _activate_consultation_payment(cursor, payment_row: dict) -> Optional[dict]:
 
     cursor.execute(
         """
-        SELECT u.full_name, u.email FROM users u WHERE u.user_id = %s
+        SELECT u.full_name, u.email, u.notification_prefs FROM users u WHERE u.user_id = %s
         """,
         (consult["user_id"],),
     )
@@ -684,6 +721,7 @@ def _activate_consultation_payment(cursor, payment_row: dict) -> Optional[dict]:
         "consultation_id": consult["id"],
         "client_email": client.get("email") or "",
         "client_name": client.get("full_name") or "",
+        "notify_client": _wants_consult_email(client.get("notification_prefs")),
         "advisor_email": advisor.get("email") or "",
         "advisor_name": advisor.get("full_name") or "",
         "assessment_name": assessment_name,
@@ -753,7 +791,7 @@ def _activate_reschedule_payment(cursor, payment_row: dict) -> Optional[dict]:
                 (consult["id"],),
             )
             cursor.execute(
-                "SELECT full_name, email FROM users WHERE user_id = %s",
+                "SELECT full_name, email, notification_prefs FROM users WHERE user_id = %s",
                 (consult["user_id"],),
             )
             client = cursor.fetchone() or {}
@@ -763,6 +801,7 @@ def _activate_reschedule_payment(cursor, payment_row: dict) -> Optional[dict]:
                 "slot_taken": True,
                 "client_email": client.get("email") or "",
                 "client_name": client.get("full_name") or "",
+                "notify_client": _wants_consult_email(client.get("notification_prefs")),
                 "assessment_name": "General query",
                 "amount": float(payment_row.get("amount") or 0),
             }
@@ -802,7 +841,7 @@ def _activate_reschedule_payment(cursor, payment_row: dict) -> Optional[dict]:
     )
 
     cursor.execute(
-        "SELECT full_name, email FROM users WHERE user_id = %s",
+        "SELECT full_name, email, notification_prefs FROM users WHERE user_id = %s",
         (consult["user_id"],),
     )
     client = cursor.fetchone() or {}
@@ -828,6 +867,7 @@ def _activate_reschedule_payment(cursor, payment_row: dict) -> Optional[dict]:
         "consultation_id": consult["id"],
         "client_email": client.get("email") or "",
         "client_name": client.get("full_name") or "",
+        "notify_client": _wants_consult_email(client.get("notification_prefs")),
         "advisor_name": advisor.get("full_name") or "",
         "assessment_name": assessment_name,
         "scheduled_at": sched_str,
@@ -838,6 +878,8 @@ def _activate_reschedule_payment(cursor, payment_row: dict) -> Optional[dict]:
 
 def _dispatch_reschedule_refund_email(ctx: dict) -> None:
     """Reschedule fee refunded because the requested slot was taken."""
+    if not ctx.get("notify_client", True):
+        return
     def _work():
         try:
             from app.email_service import send_consultation_update_email
@@ -857,6 +899,8 @@ def _dispatch_reschedule_refund_email(ctx: dict) -> None:
 
 
 def _dispatch_reschedule_paid_email(ctx: dict) -> None:
+    if not ctx.get("notify_client", True):
+        return
     def _work():
         try:
             from app.email_service import send_consultation_update_email
@@ -879,6 +923,8 @@ def _dispatch_reschedule_paid_email(ctx: dict) -> None:
 
 def _dispatch_consultation_refund_email(ctx: dict) -> None:
     """Tell the user their late consultation payment was auto-refunded."""
+    if not ctx.get("notify_client", True):
+        return
     def _work():
         try:
             from app.email_service import send_consultation_update_email
@@ -905,11 +951,12 @@ def _dispatch_consultation_paid_emails(ctx: dict) -> None:
                 send_consultation_advisor_email,
                 send_consultation_requested_email,
             )
-            send_consultation_requested_email(
-                ctx["client_email"], ctx["client_name"], ctx["assessment_name"],
-                ctx["advisor_name"], scheduled_at=ctx["scheduled_at"],
-                time_slot=ctx["time_slot"],
-            )
+            if ctx.get("notify_client", True):
+                send_consultation_requested_email(
+                    ctx["client_email"], ctx["client_name"], ctx["assessment_name"],
+                    ctx["advisor_name"], scheduled_at=ctx["scheduled_at"],
+                    time_slot=ctx["time_slot"],
+                )
             send_consultation_advisor_email(
                 ctx["advisor_email"], ctx["advisor_name"],
                 ctx["client_name"] or "A DRISHTI client",
@@ -966,8 +1013,11 @@ def _receipt_dict(row: dict) -> dict:
         "receipt_no": row.get("receipt_no"),
         "kind": kind,
         "plan": plan,
-        "plan_name": ("Legal Consultation" if kind == "consultation"
-                      else (plan.title() if plan else None)),
+        "plan_name": (
+            "Legal Consultation" if kind == "consultation"
+            else "Reschedule Fee" if kind == "consultation_reschedule"
+            else (plan.title() if plan else None)
+        ),
         "amount": row.get("amount"),
         "currency": "INR",
         "status": row.get("status"),

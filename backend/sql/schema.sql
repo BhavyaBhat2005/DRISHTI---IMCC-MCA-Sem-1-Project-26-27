@@ -115,6 +115,45 @@ CREATE INDEX IF NOT EXISTS idx_regulatory_requirements_category
     ON regulatory_requirements (category);
 
 -- ============================================================================
+-- 3B. ASSESSMENTS (uploaded policies / crawled URLs & summary scores)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS assessments (
+    id                    BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id               BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    user_seq              INTEGER,
+    name                  VARCHAR(255) NOT NULL,
+    filename              VARCHAR(255),
+    file_type             VARCHAR(20),
+    source_type           VARCHAR(20) NOT NULL DEFAULT 'upload',
+    source_url            TEXT,
+    stored_file_path      TEXT,
+    report_pdf_path       TEXT,
+    pdf_data              BYTEA,
+    source_file_data      BYTEA,
+    industry              VARCHAR(100),
+    frameworks            TEXT[] NOT NULL DEFAULT '{}'::text[],
+    page_count            INTEGER NOT NULL DEFAULT 0,
+    word_count            INTEGER NOT NULL DEFAULT 0,
+    chunk_count           INTEGER NOT NULL DEFAULT 0,
+    overall_status        VARCHAR(40) NOT NULL DEFAULT 'Not Identified',
+    coverage_percent      INTEGER NOT NULL DEFAULT 0,
+    total_checks          INTEGER NOT NULL DEFAULT 0,
+    addressed_count       INTEGER NOT NULL DEFAULT 0,
+    partial_count         INTEGER NOT NULL DEFAULT 0,
+    not_identified_count  INTEGER NOT NULL DEFAULT 0,
+    manual_review_count   INTEGER NOT NULL DEFAULT 0,
+    open_checks_count     INTEGER NOT NULL DEFAULT 0,
+    category_coverage     JSONB NOT NULL DEFAULT '[]'::jsonb,
+    authority_notes       JSONB NOT NULL DEFAULT '[]'::jsonb,
+    proposed_notes        JSONB NOT NULL DEFAULT '[]'::jsonb,
+    email_status          VARCHAR(60) NOT NULL DEFAULT 'not_configured',
+    email_sent_at         TIMESTAMPTZ,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_assessments_user_id ON assessments (user_id);
+
+-- ============================================================================
 -- 4. COMPLIANCE FINDINGS
 -- ============================================================================
 -- ERD: USER (1:N) FINDING ("CONTAINS")
@@ -122,12 +161,20 @@ CREATE INDEX IF NOT EXISTS idx_regulatory_requirements_category
 CREATE TABLE IF NOT EXISTS findings (
     id                 BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id            BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    assessment_id      BIGINT REFERENCES assessments (id) ON DELETE CASCADE,
     matched_clause_id  BIGINT REFERENCES regulatory_requirements (id) ON DELETE SET NULL,
+    framework_id       BIGINT,
+    framework_key      VARCHAR(100),
+    category           VARCHAR(100),
+    title              VARCHAR(255),
+    page_no            INTEGER,
+    section_no         VARCHAR(100),
+    framework_hint     VARCHAR(255),
     status             VARCHAR(40) NOT NULL DEFAULT 'Requires Manual Review'
                        CHECK (status IN (
                            'Addressed',
                            'Partially Addressed',
-                           'Not Found',
+                           'Not Identified',
                            'Requires Manual Review',
                            'Not Applicable'
                        )),
@@ -143,6 +190,7 @@ CREATE TABLE IF NOT EXISTS findings (
 );
 
 CREATE INDEX IF NOT EXISTS idx_findings_user_id ON findings (user_id);
+CREATE INDEX IF NOT EXISTS idx_findings_assessment_id ON findings (assessment_id);
 CREATE INDEX IF NOT EXISTS idx_findings_matched_clause_id ON findings (matched_clause_id);
 CREATE INDEX IF NOT EXISTS idx_findings_status ON findings (status);
 
@@ -236,10 +284,12 @@ CREATE TABLE IF NOT EXISTS consultations (
     status            VARCHAR(30) NOT NULL DEFAULT 'requested'
                       CHECK (status IN ('awaiting_payment', 'requested', 'scheduled', 'completed', 'cancelled')),
     advisor_response  TEXT,
+    citations         TEXT,
     meeting_link      TEXT,
     cancelled_reason  TEXT,
     slot_id           BIGINT REFERENCES advisor_slots (id) ON DELETE SET NULL,
     reschedule_count  INTEGER NOT NULL DEFAULT 0,
+    advisor_reschedule_count INTEGER NOT NULL DEFAULT 0,
     refund_amount     NUMERIC(10, 2),
     pending_slot_id   BIGINT,
     pending_scheduled_at TIMESTAMPTZ,
@@ -262,18 +312,43 @@ ALTER TABLE advisor_slots
     ADD CONSTRAINT advisor_slots_consultation_id_fkey
     FOREIGN KEY (consultation_id) REFERENCES consultations (id) ON DELETE SET NULL;
 
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id                        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id                   BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    plan                      VARCHAR(20) NOT NULL CHECK (plan IN ('premium', 'institution')),
+    razorpay_order_id         TEXT,
+    razorpay_payment_id       TEXT,
+    status                    VARCHAR(20) NOT NULL DEFAULT 'active'
+                              CHECK (status IN ('active', 'expired', 'cancelled')),
+    credits_granted           INTEGER NOT NULL,
+    consultations_allowance   INTEGER NOT NULL,
+    consultations_used        INTEGER NOT NULL DEFAULT 0,
+    started_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at                TIMESTAMPTZ NOT NULL,
+    expiry_reminder_sent_at   TIMESTAMPTZ,
+    created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions (user_id);
+
 -- ============================================================================
 -- 7. SUPPORT TICKETS
 -- ============================================================================
 -- ERD: USER (1:N) SUPPORT TICKET ("RAISES")
 CREATE TABLE IF NOT EXISTS support_tickets (
     id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id      BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    user_id      BIGINT REFERENCES users (user_id) ON DELETE CASCADE,
     name         VARCHAR(150) NOT NULL,
+    email        VARCHAR(255),
+    organisation VARCHAR(150),
+    enquiry_type VARCHAR(50) NOT NULL DEFAULT 'support',
     subject      VARCHAR(255) NOT NULL,
     description  TEXT,
     status       VARCHAR(30) NOT NULL DEFAULT 'open'
                  CHECK (status IN ('open', 'in_progress', 'resolved', 'closed')),
+    admin_reply  TEXT,
+    replied_at   TIMESTAMPTZ,
+    replied_by   BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

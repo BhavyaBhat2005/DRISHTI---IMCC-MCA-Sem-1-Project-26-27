@@ -243,6 +243,11 @@ class AdvisorSlotCreate(BaseModel):
 
 class AdvisorSlotsBulkCreate(BaseModel):
     slots: list["AdvisorSlotCreate"]
+    timezone: Optional[str] = "Asia/Kolkata"
+
+
+class AdvisorSlotsBulkDelete(BaseModel):
+    slot_ids: list[int]
 
 
 class AIQuestionRequest(BaseModel):
@@ -253,6 +258,7 @@ class AIQuestionRequest(BaseModel):
 class ConsultationResponseUpdate(BaseModel):
     status: str
     advisor_response: Optional[str] = ""
+    citations: Optional[str] = None
     scheduled_at: Optional[str] = None
     time_slot: Optional[str] = None
     meeting_link: Optional[str] = None
@@ -276,6 +282,7 @@ class SupportTicketRequest(BaseModel):
 
 class SupportTicketStatusUpdate(BaseModel):
     status: str
+    admin_reply: Optional[str] = None
 
 
 # class admin_login(BaseModel):

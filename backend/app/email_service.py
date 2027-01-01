@@ -415,8 +415,12 @@ def send_payment_receipt_email(
     def inr(amount_rupees) -> str:
         return f"₹{float(amount_rupees or 0):,.2f}"
 
-    is_consult = (receipt.get("kind") or "subscription") == "consultation"
-    item_label = receipt.get("plan_name") or (receipt.get("plan") or "-").title() or "-"
+    kind = receipt.get("kind") or "subscription"
+    is_consult = kind == "consultation"
+    is_resched = kind == "consultation_reschedule"
+    item_label = receipt.get("plan_name") or (
+        "Reschedule Fee" if is_resched else (receipt.get("plan") or "-").title() or "-"
+    )
 
     rows = [
         ("Receipt No.", receipt.get("receipt_no") or "-"),
@@ -424,7 +428,7 @@ def send_payment_receipt_email(
         ("Item", item_label),
         ("Amount Paid", inr(receipt.get("amount") or 0)),
     ]
-    if not is_consult:
+    if not is_consult and not is_resched:
         rows.append(("Credits Added", str(receipt.get("credits") or "-")))
     rows += [
         ("Payment Method", (receipt.get("payment_method") or "Online").replace("_", " ").title()),
@@ -432,10 +436,16 @@ def send_payment_receipt_email(
         ("Order ID", receipt.get("razorpay_order_id") or "-"),
     ]
 
-    what_text = "legal consultation" if is_consult else "subscription"
+    what_text = (
+        "legal consultation" if is_consult
+        else "consultation reschedule" if is_resched
+        else "subscription"
+    )
     closing_text = (
         "Your consultation request has been sent to the advisor."
         if is_consult else
+        "Your consultation has been moved to the new slot."
+        if is_resched else
         "Your subscription is now active. You can view this receipt anytime under Plan & Credits on your dashboard."
     )
     text_lines = [
@@ -444,7 +454,7 @@ def send_payment_receipt_email(
         f"Item: {item_label}",
         f"Amount Paid: {inr(receipt.get('amount') or 0)}",
     ]
-    if not is_consult:
+    if not is_consult and not is_resched:
         text_lines.append(f"Credits Added: {receipt.get('credits') or '-'}")
     text_lines += [
         f"Payment Method: {(receipt.get('payment_method') or 'Online').replace('_', ' ').title()}",
@@ -473,7 +483,7 @@ def send_payment_receipt_email(
         f"""
         <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
         <p style="margin:0 0 16px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
-          f"Thank you for your payment. Your DRISHTI {what_text} receipt is below.
+          Thank you for your payment. Your DRISHTI {what_text} receipt is below.
         </p>
         <table style="width:100%;border-collapse:collapse;background:#f4f7fb;border:1px solid #d9e0ea;margin:0 0 16px 0;">
           {table_rows}
@@ -847,4 +857,47 @@ def send_consultation_reschedule_email(
         return True
     except Exception as exc:
         logger.warning("Reschedule email to %s failed: %s", receiver_email, exc)
+        return False
+
+
+def send_support_reply_email(
+    receiver_email: str,
+    receiver_name: str,
+    ticket_id: int,
+    subject: str,
+    status: str,
+    reply_message: str,
+) -> bool:
+    """Send an admin reply to a submitted support enquiry. Never raises."""
+    name = (receiver_name or "").strip() or "there"
+    safe_name = escape(name)
+    status_label = (status or "updated").replace("_", " ").title()
+
+    text_body = (
+        f"Hello {name},\n\n"
+        f"Update on your DRISHTI support query #{ticket_id}: {subject}\n"
+        f"Status: {status_label}\n\n"
+        f"{reply_message}\n\n"
+        "Regards,\nDRISHTI Support Team\n"
+    )
+    html_body = _base_html(
+        f"Support Update · #{ticket_id}",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 14px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          Here is an update on your support query <b>#{ticket_id}: {escape(subject)}</b>.
+        </p>
+        <p style="margin:0 0 10px 0;font-size:12px;color:#5b6b82;">
+          Status: <b style="color:{ACCENT};">{escape(status_label)}</b>
+        </p>
+        <div style="background:#f4f7fb;border:1px solid #d9e0ea;border-radius:8px;padding:12px 14px;margin:0 0 14px 0;">
+          <p style="margin:0;font-size:13px;color:#1b2636;line-height:1.6;white-space:pre-line;">{escape(reply_message)}</p>
+        </div>
+        """,
+    )
+    try:
+        _send_message(receiver_email, f"DRISHTI Support [#{ticket_id}]: {subject}", text_body, html_body)
+        return True
+    except Exception as exc:
+        logger.warning("Support reply email to %s failed: %s", receiver_email, exc)
         return False
