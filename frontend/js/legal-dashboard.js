@@ -63,12 +63,42 @@ function renderAdvisorProfile() {
   const p = CURRENT_PROFILE;
   const summaryCard = document.getElementById("profile-summary-card");
   if (summaryCard) {
+    const fullName = p.full_name || "Legal Advisor";
+    const initials = fullName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(function (part) { return part[0].toUpperCase(); })
+      .join("") || "LA";
+    const fee = Number(p.consultation_fee ?? autoCalculateFee(p.experience_years ?? 0));
+    const formattedFee = "₹" + (Number.isFinite(fee) ? fee.toLocaleString("en-IN") : "1,599");
+
     summaryCard.innerHTML =
-      "<strong>" + esc(p.full_name) + "</strong>" +
-      "<p><strong>Bar / Counsel ID:</strong> " + esc(p.bar_id || "Not set") + "</p>" +
-      "<p><strong>Specialisation:</strong> " + esc(p.specialization) + "</p>" +
-      "<p><strong>Experience:</strong> " + esc(p.experience_years ?? 0) + " years</p>" +
-      "<p><strong>Consultation Fee:</strong> INR " + esc(p.consultation_fee ?? 1599) + "</p>";
+      '<div class="counsel-profile-header">' +
+        '<div class="counsel-avatar">' + esc(initials) + '</div>' +
+        '<div class="counsel-identity">' +
+          '<strong>' + esc(fullName) + '</strong>' +
+          '<span class="counsel-role-pill">Verified Legal Advisor</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="counsel-meta-grid">' +
+        '<div class="counsel-meta-item">' +
+          '<span class="counsel-meta-label">Bar / Counsel ID</span>' +
+          '<span class="counsel-meta-value">' + esc(p.bar_id || "Not set") + '</span>' +
+        '</div>' +
+        '<div class="counsel-meta-item">' +
+          '<span class="counsel-meta-label">Experience</span>' +
+          '<span class="counsel-meta-value">' + esc(p.experience_years ?? 0) + ' years</span>' +
+        '</div>' +
+        '<div class="counsel-meta-item counsel-meta-wide">' +
+          '<span class="counsel-meta-label">Specialisation</span>' +
+          '<span class="counsel-meta-value">' + esc(p.specialization || "Not set") + '</span>' +
+        '</div>' +
+        '<div class="counsel-meta-item counsel-meta-wide">' +
+          '<span class="counsel-meta-label">Consultation Fee</span>' +
+          '<span class="counsel-meta-value counsel-fee-value">' + esc(formattedFee) + '</span>' +
+        '</div>' +
+      '</div>';
   }
 
   const nameInput = document.getElementById("prof-name");

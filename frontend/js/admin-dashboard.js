@@ -443,6 +443,7 @@ document.getElementById("refresh-admin-btn")?.addEventListener("click", function
   loadOverview();
   loadUsersAndFiles();
   loadRegulatoryDocs();
+  loadBillingOverview();
   loadSupportTickets();
   loadAuditLogs();
   showBanner("Live data refreshed from Neon PostgreSQL.");
@@ -461,8 +462,72 @@ document.getElementById("admin-logout-btn")?.addEventListener("click", function 
 loadOverview();
 loadUsersAndFiles();
 loadRegulatoryDocs();
+loadBillingOverview();
 loadSupportTickets();
 loadAuditLogs();
+
+async function loadBillingOverview() {
+  const data = await getJson("/admin/billing", ADMIN_TOKEN_KEY);
+  if (!data || handleUnauthorized(data)) return;
+
+  const s = data.summary || {};
+  const revEl = document.getElementById("bill-revenue");
+  const paidEl = document.getElementById("bill-paid-count");
+  const totalSubEl = document.getElementById("bill-total-sub");
+  const activeEl = document.getElementById("bill-active-subs");
+  const cancelEl = document.getElementById("bill-cancelled-subs");
+
+  if (revEl) revEl.textContent = "₹" + Number(s.total_revenue || 0).toLocaleString("en-IN");
+  if (paidEl) paidEl.textContent = s.paid_count || 0;
+  if (totalSubEl) totalSubEl.textContent = (s.total_payments || 0) + " total orders";
+  if (activeEl) activeEl.textContent = s.active_subscriptions || 0;
+  if (cancelEl) cancelEl.textContent = s.cancelled_subscriptions || 0;
+
+  const subsTbody = document.getElementById("admin-subs-tbody");
+  const subs = data.subscriptions || [];
+  if (subsTbody) {
+    if (!subs.length) {
+      subsTbody.innerHTML = '<tr><td colspan="6" class="small muted">No subscriptions recorded yet.</td></tr>';
+    } else {
+      subsTbody.innerHTML = subs.map(function (sub) {
+        const exp = sub.expires_at ? new Date(sub.expires_at).toLocaleDateString("en-IN") : "-";
+        return (
+          "<tr>" +
+            "<td><strong>" + esc(sub.full_name) + '</strong><br><span class="small muted">' + esc(sub.email) + (sub.organisation ? " · " + esc(sub.organisation) : "") + "</span></td>" +
+            "<td><strong>" + esc(String(sub.plan).toUpperCase()) + "</strong></td>" +
+            "<td>" + esc(sub.credits_granted) + "</td>" +
+            "<td>" + esc(sub.consultations_used + " / " + sub.consultations_allowance) + "</td>" +
+            '<td><span class="badge">' + esc(String(sub.status).toUpperCase()) + "</span></td>" +
+            "<td>" + esc(exp) + "</td>" +
+          "</tr>"
+        );
+      }).join("");
+    }
+  }
+
+  const payTbody = document.getElementById("admin-payments-tbody");
+  const pays = data.payments || [];
+  if (payTbody) {
+    if (!pays.length) {
+      payTbody.innerHTML = '<tr><td colspan="7" class="small muted">No payment transactions recorded yet.</td></tr>';
+    } else {
+      payTbody.innerHTML = pays.map(function (p) {
+        const dt = p.created_at ? new Date(p.created_at).toLocaleString("en-IN") : "-";
+        return (
+          "<tr>" +
+            "<td><strong>" + esc(p.receipt_number !== "-" ? p.receipt_number : ("#" + p.id)) + "</strong></td>" +
+            "<td><strong>" + esc(p.full_name) + '</strong><br><span class="small muted">' + esc(p.email) + "</span></td>" +
+            "<td>" + esc(p.kind + " / " + p.plan) + "</td>" +
+            "<td>₹" + Number(p.amount || 0).toLocaleString("en-IN") + "</td>" +
+            "<td>" + esc(p.payment_method) + "</td>" +
+            '<td><span class="badge">' + esc(String(p.status).toUpperCase()) + "</span></td>" +
+            "<td>" + esc(dt) + "</td>" +
+          "</tr>"
+        );
+      }).join("");
+    }
+  }
+}
 
 document.getElementById("support-filter-status")?.addEventListener("change", renderSupportTickets);
 

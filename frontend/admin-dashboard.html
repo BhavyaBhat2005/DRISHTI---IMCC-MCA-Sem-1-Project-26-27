@@ -26,6 +26,7 @@
         <button type="button" class="nav-link active" data-section="overview">Overview</button>
         <button type="button" class="nav-link" data-section="workspaces">Users &amp; Files</button>
         <button type="button" class="nav-link" data-section="cms">Regulatory Database</button>
+        <button type="button" class="nav-link" data-section="billing">Billing &amp; Plans</button>
         <button type="button" class="nav-link" data-section="support">Support Queries</button>
         <button type="button" class="nav-link" data-section="audit-logs">Audit Logs</button>
       </nav>
@@ -495,6 +496,79 @@
                 <button type="submit" id="support-reply-submit-btn" class="btn btn-primary">Save &amp; Send Reply</button>
               </div>
             </form>
+          </div>
+        </section>
+
+        <!-- Billing & Plans Section -->
+        <section id="section-billing" class="panel-section hidden">
+          <div class="kpi-grid">
+            <div class="card kpi">
+              <div class="kpi-label">Total Revenue</div>
+              <div class="kpi-value" id="bill-revenue">₹0</div>
+              <div class="kpi-sub">Paid transactions</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-label">Paid Payments</div>
+              <div class="kpi-value" id="bill-paid-count">0</div>
+              <div class="kpi-sub" id="bill-total-sub">0 total orders</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-label">Active Subscriptions</div>
+              <div class="kpi-value" id="bill-active-subs">0</div>
+              <div class="kpi-sub">Currently active plans</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-label">Cancelled Plans</div>
+              <div class="kpi-value" id="bill-cancelled-subs">0</div>
+              <div class="kpi-sub">Cancelled by users</div>
+            </div>
+          </div>
+
+          <div class="card mt-lg">
+            <div class="card-top">
+              <h2>User Subscriptions</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>User &amp; Org</th>
+                    <th>Plan</th>
+                    <th>Credits</th>
+                    <th>Consultations</th>
+                    <th>Status</th>
+                    <th>Expires</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-subs-tbody">
+                  <tr><td colspan="6" class="small muted">Loading subscriptions...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-lg">
+            <div class="card-top">
+              <h2>All Payment Transactions</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Receipt</th>
+                    <th>User &amp; Org</th>
+                    <th>Type / Plan</th>
+                    <th>Amount</th>
+                    <th>Method</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-payments-tbody">
+                  <tr><td colspan="7" class="small muted">Loading payments...</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
