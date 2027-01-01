@@ -1,0 +1,5 @@
+ALTER TABLE support_tickets
+    ALTER COLUMN user_id DROP NOT NULL,
+    ADD COLUMN IF NOT EXISTS email VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS organisation VARCHAR(150),
+    ADD COLUMN IF NOT EXISTS enquiry_type VARCHAR(50) DEFAULT 'support';

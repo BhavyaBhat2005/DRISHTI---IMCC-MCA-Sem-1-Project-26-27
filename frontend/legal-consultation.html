@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Legal Consultation | DRISHTI</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="legal-consultation" data-crumb="Legal Consultation">
+  <div class="app">
+
+    <!-- Sidebar (loaded from js/layout.js) -->
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <!-- Main Area -->
+    <div class="main">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="content">
+
+        <div class="page-header">
+          <div>
+            <div class="eyebrow">Independent professional advice</div>
+            <h1>Legal Consultation</h1>
+            <p>Discuss complex findings with a privacy and regulatory advisor.</p>
+          </div>
+          <a href="legal-report.html" id="latest-legal-report-btn" class="btn hidden">View latest legal report</a>
+        </div>
+
+        <div class="notice mb-lg">
+          <strong>Professional legal advice, separate from AI analysis</strong>
+          All legal advisors are DRISHTI employees providing independent professional guidance. Engagement terms, conflicts and confidentiality are confirmed before a consultation.
+          Consultations are booked against your advisor's published slots. Cancel anytime: full refund before scheduling, 50% refund when cancelling 48+ hours before a scheduled meeting, and full refund if your advisor cancels. See <a href="terms-privacy.html">Terms &amp; Conditions</a> for details.
+        </div>
+
+        <!-- Advisor Cards -->
+        <div class="grid-3" id="advisor-cards-grid">
+          <section class="card advisor is-selected" data-advisor-id="adv-meera">
+            <div class="eyebrow eyebrow-muted">DRISHTI Legal Counsel</div>
+            <h3>Adv. Meera Iyer</h3>
+            <div class="meta">
+              Privacy &amp; technology law
+              <b>12 years' experience</b>
+              GDPR &middot; DPDP Act &middot; SaaS contracts<br>
+              <span class="small">Next available &middot; 04 Dec, 2:00 PM</span>
+            </div>
+            <button type="button" class="select-advisor-btn">Selected advisor &#10003;</button>
+          </section>
+
+          <section class="card advisor" data-advisor-id="adv-arjun">
+            <div class="eyebrow eyebrow-muted">DRISHTI Legal Counsel</div>
+            <h3>Adv. Arjun Rao</h3>
+            <div class="meta">
+              Data protection &amp; governance
+              <b>9 years' experience</b>
+              Vendor risk &middot; Cross-border transfers<br>
+              <span class="small">Next available &middot; 05 Dec, 11:00 AM</span>
+            </div>
+            <button type="button" class="select-advisor-btn">View availability &rarr;</button>
+          </section>
+
+          <section class="card advisor" data-advisor-id="adv-kavya">
+            <div class="eyebrow eyebrow-muted">DRISHTI Legal Counsel</div>
+            <h3>Adv. Kavya Menon</h3>
+            <div class="meta">
+              Regulatory &amp; commercial law
+              <b>11 years' experience</b>
+              Fintech &middot; Healthcare &middot; Privacy notices<br>
+              <span class="small">Next available &middot; 07 Dec, 10:00 AM</span>
+            </div>
+            <button type="button" class="select-advisor-btn">View availability &rarr;</button>
+          </section>
+        </div>
+
+        <div class="grid-2 mt-lg">
+          <!-- Consultation Request Form -->
+          <section class="card">
+            <h2>Request a consultation</h2>
+            <p class="card-note">Share your query and preferred time. Your advisor will confirm availability.</p>
+
+            <form id="consultation-form">
+              <div class="form-row">
+                <div class="field">
+                  <label for="adv">Advisor</label>
+                  <select id="adv" name="advisor_id">
+                    <option value="adv-meera">Adv. Meera Iyer</option>
+                    <option value="adv-arjun">Adv. Arjun Rao</option>
+                    <option value="adv-kavya">Adv. Kavya Menon</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="rel">Related assessment</label>
+                  <select id="rel" name="assessment_id">
+                    <option value="DR-2026-024">Privacy Policy v3.2</option>
+                    <option value="DR-2026-023">Vendor DPA &mdash; CloudSync</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="query">Your legal query</label>
+                <textarea id="query" name="query" required>We would like guidance on retention periods, lawful exceptions and our deletion process for EU and Indian customer data.</textarea>
+              </div>
+
+              <div class="form-row">
+                <div class="field">
+                  <label for="tz">Time zone</label>
+                  <select id="tz" name="timezone">
+                    <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Available slots</label>
+                  <div id="slot-picker" class="slot-picker">
+                    <p class="small muted">Select an advisor to see published availability.</p>
+                  </div>
+                  <input type="hidden" id="slot-id-input" name="slot_id">
+                  <input type="hidden" id="pref-date-input" name="preferred_date">
+                  <input type="hidden" id="slot-label-input" name="time_slot">
+                  <p class="hint">Pick a published slot — booked slots are blocked automatically. Duration: 30 minutes &middot; Video consultation.</p>
+                </div>
+              </div>
+
+              <label class="check">
+                <input type="checkbox" name="consent" value="true" checked required>
+                <span>I consent to share this assessment and query with the selected advisor.</span>
+              </label>
+
+              <button type="submit" class="btn btn-primary">Request consultation</button>
+            </form>
+          </section>
+
+          <!-- Consultation History -->
+          <section class="card">
+            <h2 class="mb-md">Consultation history</h2>
+            <div id="consultation-history-list">
+              <p class="small muted">Loading consultation history...</p>
+            </div>
+            <p class="small muted">Consultation records are visible only to authorised workspace members.</p>
+          </section>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
