@@ -227,6 +227,19 @@ CREATE TABLE IF NOT EXISTS support_tickets (
 CREATE INDEX IF NOT EXISTS idx_support_tickets_user_id ON support_tickets (user_id);
 CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets (status);
 
+-- AI assistant chat history (per user, optionally scoped to an assessment)
+CREATE TABLE IF NOT EXISTS ai_chat_messages (
+    id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id       BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    assessment_id BIGINT REFERENCES assessments (id) ON DELETE CASCADE,
+    role          VARCHAR(10) NOT NULL CHECK (role IN ('user', 'assistant')),
+    content       TEXT NOT NULL,
+    meta          JSONB,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_chat_user_assess ON ai_chat_messages (user_id, assessment_id);
+
 -- ============================================================================
 -- OPTIONAL: Seed accounts (replace password_hash with real bcrypt hashes!)
 -- ============================================================================

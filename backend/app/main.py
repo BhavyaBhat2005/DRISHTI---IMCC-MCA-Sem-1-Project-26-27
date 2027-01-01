@@ -759,6 +759,20 @@ def _persist_and_finalize_assessment(
 
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(
+                """
+                SELECT id FROM assessments
+                WHERE user_id = %s AND lower(name) = lower(%s)
+                LIMIT 1
+                """,
+                (user_id, assessment_name),
+            )
+            if cursor.fetchone():
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"An assessment named '{assessment_name}' already exists. Please choose a different name.",
+                )
+
+            cursor.execute(
                 "SELECT full_name, email, organisation, industry FROM users WHERE user_id = %s",
                 (user_id,),
             )
@@ -768,6 +782,9 @@ def _persist_and_finalize_assessment(
                 "organisation": "",
                 "industry": "",
             }
+            # Industry is managed on the profile — fall back to it when the
+            # assessment form doesn't carry one (field is locked in the UI).
+            industry = (industry or "").strip() or (user_info.get("industry") or "")
 
             cursor.execute(
                 """
@@ -2551,12 +2568,75 @@ def list_my_consultations(payload: dict = Depends(get_current_payload)):
     }
 
 
+@app.get("/ai/history")
+def ai_chat_history(
+    assessment_id: Optional[int] = None,
+    payload: dict = Depends(get_current_payload),
+):
+    """Persisted AI chat thread for the user, scoped to an assessment (or none)."""
+    user_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT role, content, meta, created_at
+                FROM ai_chat_messages
+                WHERE user_id = %s
+                  AND COALESCE(assessment_id, 0) = COALESCE(%s, 0)
+                ORDER BY created_at ASC
+                LIMIT 100
+                """,
+                (user_id, assessment_id),
+            )
+            rows = cursor.fetchall()
+    messages = []
+    for r in rows:
+        meta = r.get("meta") or {}
+        if isinstance(meta, str):
+            try:
+                meta = json.loads(meta)
+            except (ValueError, TypeError):
+                meta = {}
+        messages.append({
+            "role": r["role"],
+            "content": r["content"],
+            "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
+            "headline": meta.get("headline"),
+            "in_scope": meta.get("in_scope", True),
+            "steps": meta.get("steps") or [],
+            "references": meta.get("references") or [],
+        })
+    return {"messages": messages}
+
+
+@app.delete("/ai/history")
+def clear_ai_chat_history(
+    assessment_id: Optional[int] = None,
+    payload: dict = Depends(get_current_payload),
+):
+    """Delete the persisted AI chat thread for the user (optionally per assessment)."""
+    user_id = int(payload.get("sub"))
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                DELETE FROM ai_chat_messages
+                WHERE user_id = %s
+                  AND COALESCE(assessment_id, 0) = COALESCE(%s, 0)
+                """,
+                (user_id, assessment_id),
+            )
+            deleted = cursor.rowcount
+    return {"deleted": deleted}
+
+
 @app.post("/ai/ask")
 def ask_drishti_ai(
     data: AIQuestionRequest,
     payload: dict = Depends(get_current_payload),
 ):
     user_id = int(payload.get("sub"))
+    ensure_credit_available(user_id, "ask the AI assistant")
 
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
@@ -2612,8 +2692,54 @@ def ask_drishti_ai(
             )
             clauses = cursor.fetchall()
 
+            resolved_assessment_id = assessment["id"] if assessment else None
+            cursor.execute(
+                """
+                SELECT role, content, created_at
+                FROM ai_chat_messages
+                WHERE user_id = %s
+                  AND COALESCE(assessment_id, 0) = COALESCE(%s, 0)
+                ORDER BY created_at DESC
+                LIMIT 20
+                """,
+                (user_id, resolved_assessment_id),
+            )
+            history = list(reversed(cursor.fetchall()))
+
     matched_findings, matched_clauses = rank_relevant_items(data.question, findings, clauses)
-    result = build_restricted_answer(data.question, assessment, matched_findings, matched_clauses)
+    result = build_restricted_answer(
+        data.question, assessment, matched_findings, matched_clauses, history=history
+    )
+
+    # Persist the exchange so the thread survives reloads and feeds context.
+    try:
+        assistant_meta = {
+            "headline": result.get("headline"),
+            "in_scope": result.get("in_scope"),
+            "steps": result.get("steps") or [],
+            "references": result.get("references") or [],
+        }
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                # Charge 1 credit per answered question (out-of-scope refusals are free).
+                if result.get("in_scope"):
+                    spend_credit(cursor, user_id, "ai_question", "ai_chat", None)
+                cursor.execute(
+                    """
+                    INSERT INTO ai_chat_messages (user_id, assessment_id, role, content)
+                    VALUES (%s, %s, 'user', %s)
+                    """,
+                    (user_id, resolved_assessment_id, data.question),
+                )
+                cursor.execute(
+                    """
+                    INSERT INTO ai_chat_messages (user_id, assessment_id, role, content, meta)
+                    VALUES (%s, %s, 'assistant', %s, %s::jsonb)
+                    """,
+                    (user_id, resolved_assessment_id, result.get("answer") or "", json.dumps(assistant_meta)),
+                )
+    except Exception as exc:
+        logger.warning("Could not persist AI chat message: %s", exc)
 
     return {
         "in_scope": result["in_scope"],

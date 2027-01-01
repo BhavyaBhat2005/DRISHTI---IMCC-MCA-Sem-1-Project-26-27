@@ -126,7 +126,7 @@ def _ask_ollama(prompt):
     return None, None
 
 
-def build_restricted_answer(question, assessment, matched_findings, matched_clauses):
+def build_restricted_answer(question, assessment, matched_findings, matched_clauses, history=None):
     if not is_in_drishti_scope(question, matched_findings, matched_clauses):
         return {
             "in_scope": False,
@@ -147,11 +147,28 @@ def build_restricted_answer(question, assessment, matched_findings, matched_clau
         for c in matched_clauses
     )
     assess_name = assessment.get("name") if assessment else "Workspace"
+
+    history_ctx = ""
+    if history:
+        lines = []
+        for msg in history[-8:]:
+            who = "User" if msg.get("role") == "user" else "DRISHTI AI"
+            text = " ".join(str(msg.get("content") or "").split())[:500]
+            if text:
+                lines.append(f"{who}: {text}")
+        if lines:
+            history_ctx = (
+                "Conversation so far (use it for context; stay on the same assessment topic):\n"
+                + "\n".join(lines)
+                + "\n\n"
+            )
+
     strict_prompt = (
         "You are DRISHTI AI, strictly limited to the user's DRISHTI privacy policy assessment and Indian regulatory compliance "
         "(DPDP Act, IT Rules, CERT-In, MeitY, Digital India). "
         "NEVER answer questions outside this website/domain. If asked anything unrelated, refuse politely.\n\n"
         f"Assessment: {assess_name}\n"
+        f"{history_ctx}"
         f"User Question: {question}\n\n"
         f"Module-1 Regulation Check Findings:\n{findings_ctx or 'No findings yet.'}\n\n"
         f"Applicable Regulatory Clauses:\n{clauses_ctx or 'None matched.'}\n\n"
@@ -163,7 +180,7 @@ def build_restricted_answer(question, assessment, matched_findings, matched_clau
         return {
             "in_scope": True,
             "mode": f"ollama:{ollama_model}",
-            "headline": f"Evidence-linked guidance for {assess_name} ({ollama_model})",
+            "headline": f"Evidence-linked guidance for {assess_name}",
             "answer": ollama_text,
             "steps": [f.get("recommendation") for f in matched_findings if f.get("recommendation")][:3],
             "references": [

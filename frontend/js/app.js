@@ -55,7 +55,7 @@ function formatEmailStatus(status) {
 }
 
 const INDUSTRY_OPTIONS = [
-  "E-commerce", "FinTech", "EdTech", "SaaS", "Healthcare", "Finance", "Education", "Other"
+  "E-commerce", "FinTech", "EdTech", "SaaS", "Other"
 ];
 
 function requireWorkspaceAuth() {
@@ -783,14 +783,23 @@ function renderCoverageChart(svg, points) {
   const coords = [];
   let circles = "";
   let labels = "";
+  let singlePointLine = "";
 
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
     const x = points.length > 1 ? Math.round(startX + i * step) : 300;
     const y = Math.round(170 - (Math.max(0, Math.min(100, p.coverage_percent)) / 100) * 150);
     coords.push(x + "," + y);
-    circles += '<circle cx="' + x + '" cy="' + y + '" r="4"/>';
+    circles += '<circle cx="' + x + '" cy="' + y + '" r="' + (points.length === 1 ? 6 : 4) + '"/>';
     labels += '<text x="' + x + '" y="205">' + escapeHtml(p.label) + " (" + p.coverage_percent + "%)</text>";
+  }
+
+  // A lone point can't form a line — draw a dashed level guide so it doesn't
+  // look like a rendering glitch.
+  if (points.length === 1) {
+    const y = Math.round(170 - (Math.max(0, Math.min(100, points[0].coverage_percent)) / 100) * 150);
+    singlePointLine =
+      '<line x1="20" y1="' + y + '" x2="590" y2="' + y + '" stroke="#2f5a8a" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.5"/>';
   }
 
   svg.innerHTML =
@@ -799,7 +808,12 @@ function renderCoverageChart(svg, points) {
     '<line x1="20" y1="70" x2="590" y2="70"/>' +
     '<line x1="20" y1="120" x2="590" y2="120"/>' +
     '<line x1="20" y1="170" x2="590" y2="170"/>' +
+    '<text x="8" y="24" fill="#5b6b82" font-size="10">100%</text>' +
+    '<text x="8" y="74" fill="#5b6b82" font-size="10">75%</text>' +
+    '<text x="8" y="124" fill="#5b6b82" font-size="10">50%</text>' +
+    '<text x="8" y="174" fill="#5b6b82" font-size="10">0%</text>' +
     "</g>" +
+    singlePointLine +
     '<polyline fill="none" stroke="#2f5a8a" stroke-width="2.5" points="' + coords.join(" ") + '"/>' +
     '<g fill="#2f5a8a">' + circles + "</g>" +
     '<g fill="#5b6b82" font-size="11" text-anchor="middle">' + labels + "</g>";
@@ -1133,6 +1147,89 @@ if (aiChatForm) {
     }
   }
 
+  // ---- Chat rendering helpers (shared by live responses and loaded history) ----
+  const AI_WELCOME_HTML =
+    '<div class="chat-ai">' +
+      '<div class="eyebrow eyebrow-muted">DRISHTI AI &middot; Evidence-linked assistant</div>' +
+      "<h3>Ask about your assessment findings</h3>" +
+      '<p class="answer-text">I only answer questions about your DRISHTI privacy policy assessments, compliance gaps, and Indian regulatory requirements (DPDP Act, IT Rules, CERT-In, MeitY, Digital India).</p>' +
+    "</div>";
+
+  function aiBubbleTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    return isNaN(d) ? "" : d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function appendUserBubble(text, timeStr) {
+    if (!threadEl) return;
+    threadEl.insertAdjacentHTML("beforeend",
+      '<div class="chat-user"><small>You' + (timeStr ? " · " + escapeHtml(timeStr) : "") + "</small><p>" + escapeHtml(text) + "</p></div>");
+  }
+
+  function assistantBubbleHtml(msg) {
+    let stepsHtml = "";
+    if (msg.steps && msg.steps.length) {
+      stepsHtml =
+        '<div class="steps-label">Suggested next steps</div><ul>' +
+        msg.steps.map(function (s) { return "<li>" + escapeHtml(s) + "</li>"; }).join("") +
+        "</ul>";
+    }
+    const refsHtml = (msg.references && msg.references.length)
+      ? '<div class="references">' +
+        msg.references.map(function (r) { return '<span class="ref-chip">' + escapeHtml(r) + "</span>"; }).join("") +
+        "</div>"
+      : "";
+    const time = aiBubbleTime(msg.created_at);
+    return (
+      '<div class="chat-ai">' +
+        '<div class="eyebrow eyebrow-muted">DRISHTI AI' + (time ? " · " + escapeHtml(time) : "") +
+          " · " + (msg.in_scope === false ? "Scope guard" : "Evidence-linked response") + "</div>" +
+        "<h3>" + escapeHtml(msg.headline || "Response") + "</h3>" +
+        '<p class="answer-text">' + escapeHtml(msg.answer || msg.content || "") + "</p>" +
+        stepsHtml + refsHtml +
+      "</div>"
+    );
+  }
+
+  function scrollChatBottom() {
+    if (threadEl) threadEl.scrollTop = threadEl.scrollHeight;
+  }
+
+  async function loadAiHistory(assessmentId) {
+    if (!threadEl) return;
+    const hist = await getJson("/ai/history" + (assessmentId ? "?assessment_id=" + assessmentId : ""));
+    if (!hist || hist._unauthorized) return;
+    const msgs = hist.messages || [];
+    if (!msgs.length) {
+      threadEl.innerHTML = AI_WELCOME_HTML;
+      return;
+    }
+    const noticeHtml =
+      '<div class="chat-resume-note">Resumed your previous conversation. ' +
+      '<button type="button" id="ai-clear-chat" class="linklike">Start fresh</button></div>';
+    threadEl.innerHTML = noticeHtml + msgs.map(function (m) {
+      if (m.role === "user") {
+        return '<div class="chat-user"><small>You' + (aiBubbleTime(m.created_at) ? " · " + escapeHtml(aiBubbleTime(m.created_at)) : "") +
+          "</small><p>" + escapeHtml(m.content) + "</p></div>";
+      }
+      return assistantBubbleHtml({
+        headline: m.headline, answer: m.content, in_scope: m.in_scope,
+        steps: m.steps, references: m.references, created_at: m.created_at
+      });
+    }).join("");
+    const clearBtn = document.getElementById("ai-clear-chat");
+    if (clearBtn) {
+      clearBtn.onclick = async function () {
+        await sendJson("/ai/history" + (assessmentId ? "?assessment_id=" + assessmentId : ""), "DELETE");
+        threadEl.innerHTML = AI_WELCOME_HTML;
+      };
+    }
+    scrollChatBottom();
+    // Re-scroll after paint in case layout shifted
+    requestAnimationFrame(scrollChatBottom);
+  }
+
   (async function () {
     if (!requireWorkspaceAuth()) return;
 
@@ -1160,6 +1257,9 @@ if (aiChatForm) {
       if (detail && !detail._unauthorized) {
         renderAiContextSidebar(detail.assessment, detail.findings || [], []);
       }
+      loadAiHistory(activeId);
+    } else {
+      loadAiHistory(null);
     }
   })();
 
@@ -1170,6 +1270,7 @@ if (aiChatForm) {
       if (detail && !detail._unauthorized) {
         renderAiContextSidebar(detail.assessment, detail.findings || [], []);
       }
+      loadAiHistory(parseInt(assessSelect.value, 10) || null);
     });
   }
 
@@ -1186,9 +1287,12 @@ if (aiChatForm) {
     const selectedId = assessSelect ? parseInt(assessSelect.value, 10) : NaN;
     const nowTime = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
+    appendUserBubble(question, nowTime);
     if (threadEl) {
-      threadEl.innerHTML +=
-        '<div class="chat-user"><small>You · ' + escapeHtml(nowTime) + "</small><p>" + escapeHtml(question) + "</p></div>";
+      threadEl.insertAdjacentHTML("beforeend",
+        '<div class="chat-ai" id="ai-thinking"><div class="eyebrow eyebrow-muted">DRISHTI AI</div>' +
+        '<p class="answer-text" style="color:var(--muted);">Thinking…</p></div>');
+      scrollChatBottom();
     }
     questionInput.value = "";
 
@@ -1203,34 +1307,43 @@ if (aiChatForm) {
         question: question,
         assessment_id: isNaN(selectedId) ? null : selectedId
       });
-      if (!res || res._unauthorized) return;
+      const thinkingEl = document.getElementById("ai-thinking");
+      if (thinkingEl) thinkingEl.remove();
+      if (!res) return;
+      if (res._unauthorized) return;
+
+      if (res._payment_required) {
+        if (threadEl) {
+          threadEl.insertAdjacentHTML("beforeend",
+            '<div class="chat-ai"><div class="eyebrow eyebrow-muted">DRISHTI AI</div>' +
+            "<h3>You're out of credits</h3>" +
+            '<p class="answer-text">Sorry, you\'ve used all your credits. Subscribe to a plan to keep asking questions and generating reports.</p>' +
+            '<button type="button" id="ai-view-plans" class="btn btn-primary btn-sm" style="margin-top:6px;">View plans</button>' +
+            "</div>");
+          const plansBtn = document.getElementById("ai-view-plans");
+          if (plansBtn) plansBtn.onclick = function () { startSubscriptionCheckout(); };
+          scrollChatBottom();
+        }
+        return;
+      }
 
       if (threadEl) {
-        let stepsHtml = "";
-        if (res.steps && res.steps.length) {
-          stepsHtml = "<ul>" + res.steps.map(function (s, idx) {
-            return "<li><strong>" + (idx + 1) + ".</strong> " + escapeHtml(s) + "</li>";
-          }).join("") + "</ul>";
-        }
-        const refsHtml = (res.references && res.references.length)
-          ? '<p class="references">References: ' + escapeHtml(res.references.join(" · ")) + "</p>"
-          : "";
-
-        threadEl.innerHTML +=
-          '<div class="chat-ai">' +
-            '<div class="eyebrow eyebrow-muted">DRISHTI AI · ' + (res.in_scope ? "Evidence-linked response" : "Scope guard") + "</div>" +
-            "<h3>" + escapeHtml(res.headline) + "</h3>" +
-            "<p>" + escapeHtml(res.answer) + "</p>" +
-            stepsHtml +
-            refsHtml +
-          "</div>";
-        threadEl.scrollTop = threadEl.scrollHeight;
+        threadEl.insertAdjacentHTML("beforeend", assistantBubbleHtml({
+          headline: res.headline,
+          answer: res.answer,
+          in_scope: res.in_scope,
+          steps: res.steps,
+          references: res.references
+        }));
+        scrollChatBottom();
       }
 
       if (res.in_scope) {
         renderAiContextSidebar(res.assessment, res.findings, res.clauses);
       }
     } finally {
+      const leftover = document.getElementById("ai-thinking");
+      if (leftover) leftover.remove();
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.textContent = "Send ↑";
