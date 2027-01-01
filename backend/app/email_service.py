@@ -1,0 +1,483 @@
+import logging
+import os
+import smtplib
+from datetime import datetime
+from email.message import EmailMessage
+from html import escape
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+BRAND = "#162d4c"
+ACCENT = "#2f5a8a"
+
+EMAIL_FOOTER_TEXT = (
+    "\n\n--\n"
+    "DRISHTI · AI-assisted compliance assessment · Not legal advice.\n"
+    "If you did not expect this email, you can safely ignore it.\n"
+)
+
+LOGO_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "frontend" / "assets" / "drishti_logo.png"
+)
+LOGO_CID = "drishti-logo"
+
+
+def _base_html(title: str, body_html: str) -> str:
+    """Shared branded HTML wrapper used by every DRISHTI email."""
+    safe_title = escape(title)
+    logo_html = (
+        '<div style="display:inline-block;background:#ffffff;border-radius:10px;padding:9px 16px;margin-bottom:10px;">'
+        f'<img src="cid:{LOGO_CID}" alt="DRISHTI" height="40" '
+        'style="display:block;height:40px;width:auto;"/></div>'
+        if LOGO_PATH.is_file() else ""
+    )
+    return f"""
+    <div style="background:#eef1f6;padding:28px 12px;font-family:Arial,Helvetica,sans-serif;">
+      <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e0e2e6;border-radius:10px;overflow:hidden;">
+        <div style="background:linear-gradient(135deg,#162d4c 0%,#2f5a8a 100%);padding:26px 28px;text-align:center;">
+          {logo_html}
+          <div style="color:#ffffff;font-size:18px;font-weight:bold;letter-spacing:3px;">DRISHTI</div>
+          <div style="color:#c8d4e8;font-size:10px;letter-spacing:1px;margin-top:4px;text-transform:uppercase;">Digital Regulatory Intelligence</div>
+        </div>
+        <div style="padding:30px 32px;">
+          <h2 style="color:{BRAND};font-size:17px;margin:0 0 16px 0;letter-spacing:0.3px;">{safe_title}</h2>
+          {body_html}
+          <div style="margin-top:24px;padding-top:14px;border-top:1px solid #e6ebf2;">
+            <p style="margin:0;font-size:11px;color:#8a93a3;line-height:1.7;">
+              DRISHTI &middot; AI-assisted compliance assessment &middot; Not legal advice.<br/>
+              If you did not expect this email, you can safely ignore it.
+            </p>
+          </div>
+          <p style="margin:18px 0 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+            Regards,<br/><b>DRISHTI Team</b>
+          </p>
+        </div>
+      </div>
+    </div>
+    """
+
+
+def _send_message(to_email: str, subject: str, text_body: str, html_body: str,
+                  attachments: list | None = None) -> None:
+    sender_email = os.getenv("EMAIL_ADDRESS")
+    app_password = os.getenv("EMAIL_APP_PASSWORD")
+
+    if not sender_email or not app_password:
+        raise RuntimeError("EMAIL_ADDRESS / EMAIL_APP_PASSWORD not configured")
+
+    # Test mode: when EMAIL_REDIRECT_TO is set, every email is delivered to that
+    # address instead of the real recipient, with the intended recipient shown
+    # inside the message so you can tell who it was meant for.
+    redirect_to = (os.getenv("EMAIL_REDIRECT_TO") or "").strip()
+    intended_for = to_email
+    if redirect_to and to_email.strip().lower() != redirect_to.lower():
+        banner_html = (
+            '<div style="background:#fff4e5;border:1px solid #f0c36d;border-radius:6px;'
+            'padding:10px 14px;margin:0 0 18px 0;font-size:12px;color:#7a4d00;">'
+            '<b>TEST MODE</b> &mdash; this email was intended for '
+            f'<b>{escape(intended_for)}</b> but was redirected for testing.'
+            '</div>'
+        )
+        html_body = html_body.replace(
+            '<div style="padding:30px 32px;">',
+            '<div style="padding:30px 32px;">' + banner_html,
+            1,
+        )
+        text_body = (
+            f"[TEST MODE] Intended for: {intended_for}\n"
+            "(redirected for testing — not delivered to the real recipient)\n\n"
+            + text_body
+        )
+        to_email = redirect_to
+
+    # Always append the footer to the plain-text part so it shows in every
+    # client (text-only view, clipped previews, spam-check snippets).
+    text_body = text_body.rstrip() + EMAIL_FOOTER_TEXT
+
+    message = EmailMessage()
+    # Unique timestamp suffix keeps every email in its own Gmail thread
+    # instead of grouping same-subject notifications into one chain.
+    message["Subject"] = f"{subject} · {datetime.now():%d %b %Y, %H:%M}"
+    message["From"] = sender_email
+    message["To"] = to_email
+    message.set_content(text_body)
+    message.add_alternative(html_body, subtype="html")
+
+    for attachment in attachments or []:
+        message.add_attachment(
+            attachment["bytes"],
+            maintype="application",
+            subtype="pdf",
+            filename=attachment["filename"],
+        )
+
+    # Inline logo so every email shows the DRISHTI brand without a hosted URL
+    if LOGO_PATH.is_file():
+        message.add_attachment(
+            LOGO_PATH.read_bytes(),
+            maintype="image",
+            subtype="png",
+            filename="drishti_logo.png",
+            cid=f"<{LOGO_CID}>",
+        )
+
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
+        server.login(sender_email, app_password)
+        server.send_message(message)
+
+
+def send_welcome_email(full_name: str, receiver_email: str) -> bool:
+    """
+    Send a welcome email after signup. Never raises — a mail failure must not
+    break account creation.
+    """
+    name = (full_name or "").strip() or "there"
+    safe_name = escape(name)
+
+    text_body = f"""Hello {name},
+
+Welcome to DRISHTI — your privacy and regulatory compliance workspace.
+
+Your account has been created successfully. You can now:
+
+  1. Log in to your workspace
+  2. Upload a privacy policy PDF or enter a website URL
+  3. Generate an evidence-based compliance report
+
+If you did not create this account, please ignore this email.
+
+Regards,
+DRISHTI Team
+"""
+
+    html_body = _base_html(
+        "Welcome to DRISHTI",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 16px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          Your DRISHTI workspace is ready. Upload a privacy policy PDF or enter a website URL
+          to generate an evidence-based compliance report.
+        </p>
+        <table style="width:100%;border-collapse:collapse;margin:0 0 8px 0;">
+          <tr><td style="padding:8px 0;font-size:13px;color:#3d4a5c;"><b>1.</b>&nbsp; Log in to your workspace</td></tr>
+          <tr><td style="padding:8px 0;font-size:13px;color:#3d4a5c;"><b>2.</b>&nbsp; Upload a policy PDF or enter a website URL</td></tr>
+          <tr><td style="padding:8px 0;font-size:13px;color:#3d4a5c;"><b>3.</b>&nbsp; Review your compliance report and emailed PDF</td></tr>
+        </table>
+        <p style="margin:16px 0 0 0;font-size:12px;color:#858b94;">
+          If you did not create this account, you can safely ignore this email.
+        </p>
+        """,
+    )
+
+    try:
+        _send_message(
+            receiver_email,
+            "Welcome to DRISHTI — your workspace is ready",
+            text_body,
+            html_body,
+        )
+        return True
+    except Exception as exc:
+        logger.warning("Welcome email to %s failed: %s", receiver_email, exc)
+        return False
+
+
+def send_otp_email(receiver_email: str, otp: str, user_name: str = "") -> None:
+    """Send the password-reset OTP. Raises on failure so the endpoint can respond."""
+    name = (user_name or "").strip() or "there"
+    safe_name = escape(name)
+    text_body = f"""Hello {name},
+
+We received a request to reset your DRISHTI account password.
+
+Your OTP is: {otp}
+
+This OTP is valid for 5 minutes and can be used once.
+
+If you did not request this password reset, please ignore this email — your password will not change.
+
+Regards,
+DRISHTI Team
+"""
+
+    html_body = _base_html(
+        "Password Reset OTP",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 16px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          We received a request to reset your DRISHTI account password. Use the code below to continue.
+        </p>
+        <div style="background:#f4f7fb;border:1px solid #d9e0ea;border-radius:6px;padding:16px;text-align:center;margin:0 0 16px 0;">
+          <span style="font-size:28px;font-weight:bold;letter-spacing:8px;color:{BRAND};">{escape(otp)}</span>
+        </div>
+        <p style="margin:0 0 6px 0;font-size:12px;color:#5b6b82;">This OTP is valid for <b>5 minutes</b> and can be used once.</p>
+        <p style="margin:0;font-size:12px;color:#858b94;">
+          If you did not request this reset, please ignore this email — your password will not change.
+        </p>
+        """,
+    )
+
+    try:
+        _send_message(
+            receiver_email,
+            "DRISHTI - Password Reset OTP",
+            text_body,
+            html_body,
+        )
+    except Exception as exc:
+        logger.warning("OTP email to %s failed: %s", receiver_email, exc)
+        raise
+
+
+def send_report_email(
+    receiver_email: str,
+    user_name: str,
+    assessment_name: str,
+    coverage_percent: int,
+    overall_status: str,
+    pdf_bytes: bytes,
+    pdf_filename: str,
+) -> tuple[bool, str]:
+    """
+    Send the generated PDF compliance report via Gmail SMTP SSL.
+    If EMAIL_ADDRESS / EMAIL_APP_PASSWORD are not configured in backend/.env,
+    returns (False, 'not_configured') without failing the assessment request.
+    """
+    sender_email = os.getenv("EMAIL_ADDRESS")
+    app_password = os.getenv("EMAIL_APP_PASSWORD")
+
+    if not sender_email or not app_password:
+        return False, "not_configured"
+
+    if not receiver_email:
+        return False, "missing_recipient"
+
+    safe_name = escape(user_name or "there")
+    safe_assessment = escape(assessment_name or "Assessment")
+
+    text_body = f"""Hello {user_name or 'there'},
+
+Your DRISHTI privacy policy compliance assessment is complete.
+
+Assessment: {assessment_name}
+Overall Status: {overall_status}
+Evidence Coverage: {coverage_percent}%
+
+Please find the full compliance report PDF attached to this email.
+You can also view and re-download this report anytime from your DRISHTI dashboard.
+
+Note: This automated report is an informational aid and does not constitute legal advice.
+
+Regards,
+DRISHTI Team
+"""
+
+    html_body = _base_html(
+        f"Compliance Report: {assessment_name}",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 16px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          Your DRISHTI privacy policy compliance assessment is complete. The full report PDF is attached to this email.
+        </p>
+        <table style="width:100%;border-collapse:collapse;background:#f4f7fb;border:1px solid #d9e0ea;margin:0 0 16px 0;">
+          <tr>
+            <td style="padding:10px 14px;font-size:12px;color:#5b6b82;">Assessment</td>
+            <td style="padding:10px 14px;font-size:12px;color:#162d4c;text-align:right;"><b>{safe_assessment}</b></td>
+          </tr>
+          <tr>
+            <td style="padding:10px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #d9e0ea;">Overall Status</td>
+            <td style="padding:10px 14px;font-size:12px;color:{ACCENT};text-align:right;border-top:1px solid #d9e0ea;"><b>{escape(str(overall_status))}</b></td>
+          </tr>
+          <tr>
+            <td style="padding:10px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #d9e0ea;">Evidence Coverage</td>
+            <td style="padding:10px 14px;font-size:12px;color:#162d4c;text-align:right;border-top:1px solid #d9e0ea;"><b>{int(coverage_percent)}%</b></td>
+          </tr>
+        </table>
+        <p style="margin:0 0 6px 0;font-size:12px;color:#5b6b82;">
+          You can also view and re-download this report anytime from your DRISHTI dashboard.
+        </p>
+        <p style="margin:0;font-size:11px;color:#858b94;">
+          Note: This automated report is an informational aid and does not constitute legal advice.
+        </p>
+        """,
+    )
+
+    try:
+        _send_message(
+            receiver_email,
+            f"DRISHTI Compliance Report: {assessment_name}",
+            text_body,
+            html_body,
+            attachments=[{"bytes": pdf_bytes, "filename": pdf_filename}],
+        )
+        return True, "sent"
+    except Exception as exc:
+        logger.warning("Report email to %s failed: %s", receiver_email, exc)
+        return False, "failed"
+
+
+def send_profile_update_email(
+    receiver_email: str,
+    user_name: str,
+    changes: dict,
+) -> bool:
+    """
+    Notify the user that their profile details were changed.
+    `changes` maps field label -> (old_value, new_value). Never raises.
+    """
+    name = (user_name or "").strip() or "there"
+    safe_name = escape(name)
+
+    def _val(v) -> str:
+        s = str(v).strip() if v is not None else ""
+        return s if s else "(empty)"
+
+    rows = []
+    text_lines = []
+    for label, (old, new) in changes.items():
+        rows.append(
+            f"""
+            <tr>
+              <td style="padding:9px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #e6ebf2;vertical-align:top;"><b>{escape(label)}</b></td>
+              <td style="padding:9px 14px;font-size:12px;color:#8a93a3;border-top:1px solid #e6ebf2;vertical-align:top;">{escape(_val(old))}</td>
+              <td style="padding:9px 14px;font-size:12px;color:#162d4c;border-top:1px solid #e6ebf2;vertical-align:top;"><b>{escape(_val(new))}</b></td>
+            </tr>"""
+        )
+        text_lines.append(f"{label}: {_val(old)} -> {_val(new)}")
+
+    text_body = f"""Hello {name},
+
+Your DRISHTI profile was just updated. Here is what changed:
+
+""" + "\n".join(text_lines) + """
+
+If you did not make these changes, please contact support immediately
+and reset your password.
+
+Regards,
+DRISHTI Team
+"""
+
+    html_body = _base_html(
+        "Your profile was updated",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 16px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          Your DRISHTI profile details were changed. Review the differences below.
+        </p>
+        <div style="background:#fff4e5;border:1px solid #f0c36d;border-radius:6px;padding:10px 14px;margin:0 0 16px 0;font-size:12px;color:#7a4d00;">
+          <b>Security note:</b> if you did not make these changes, contact
+          <a href="mailto:privacy.drishti@gmail.com" style="color:{ACCENT};">privacy.drishti@gmail.com</a>
+          and reset your password immediately.
+        </div>
+        <table style="width:100%;border-collapse:collapse;background:#f4f7fb;border:1px solid #d9e0ea;margin:0 0 16px 0;">
+          <tr style="background:#eaf0f7;">
+            <td style="padding:8px 14px;font-size:11px;color:#5b6b82;font-weight:600;">Field</td>
+            <td style="padding:8px 14px;font-size:11px;color:#8a93a3;font-weight:600;">Was</td>
+            <td style="padding:8px 14px;font-size:11px;color:#162d4c;font-weight:600;">Now</td>
+          </tr>
+          {''.join(rows)}
+        </table>
+        """,
+    )
+
+    try:
+        _send_message(
+            receiver_email,
+            "DRISHTI - Your profile was updated",
+            text_body,
+            html_body,
+        )
+        return True
+    except Exception as exc:
+        logger.warning("Profile update email to %s failed: %s", receiver_email, exc)
+        return False
+
+
+def send_payment_receipt_email(
+    receiver_email: str,
+    user_name: str,
+    receipt: dict,
+) -> bool:
+    """
+    Send a payment receipt email. Never raises — mail failure must not break
+    the payment flow. `receipt` is the dict returned by /payments/{id}/receipt.
+    """
+    name = (user_name or "").strip() or "there"
+    safe_name = escape(name)
+
+    def inr(amount_rupees) -> str:
+        return f"₹{float(amount_rupees or 0):,.2f}"
+
+    rows = [
+        ("Receipt No.", receipt.get("receipt_no") or "-"),
+        ("Date", receipt.get("paid_at") or receipt.get("created_at") or "-"),
+        ("Plan", (receipt.get("plan") or "-").title()),
+        ("Amount Paid", inr(receipt.get("amount") or 0)),
+        ("Credits Added", str(receipt.get("credits") or "-")),
+        ("Payment Method", (receipt.get("payment_method") or "Online").replace("_", " ").title()),
+        ("Transaction ID", receipt.get("razorpay_payment_id") or "-"),
+        ("Order ID", receipt.get("razorpay_order_id") or "-"),
+    ]
+
+    text_lines = [
+        f"Receipt No.: {receipt.get('receipt_no') or '-'}",
+        f"Date: {receipt.get('paid_at') or receipt.get('created_at') or '-'}",
+        f"Plan: {(receipt.get('plan') or '-').title()}",
+        f"Amount Paid: {inr(receipt.get('amount') or 0)}",
+        f"Credits Added: {receipt.get('credits') or '-'}",
+        f"Payment Method: {(receipt.get('payment_method') or 'Online').replace('_', ' ').title()}",
+        f"Transaction ID: {receipt.get('razorpay_payment_id') or '-'}",
+        "",
+        "Your subscription is now active. You can view this receipt anytime under Plan & Credits on your dashboard.",
+    ]
+    text_body = (
+        f"Hello {name},\n\n"
+        "Thank you for your payment. Your DRISHTI subscription receipt is below.\n\n"
+        + "\n".join(text_lines)
+        + "\n\nRegards,\nDRISHTI Team\n"
+    )
+
+    table_rows = "".join(
+        f"""
+        <tr>
+          <td style="padding:9px 14px;font-size:12px;color:#5b6b82;border-top:1px solid #e6ebf2;">{escape(label)}</td>
+          <td style="padding:9px 14px;font-size:12px;color:#162d4c;text-align:right;border-top:1px solid #e6ebf2;"><b>{escape(str(value))}</b></td>
+        </tr>"""
+        for label, value in rows
+    )
+
+    html_body = _base_html(
+        "Payment Receipt",
+        f"""
+        <p style="margin:0 0 12px 0;font-size:14px;color:#1b2636;">Hello <b>{safe_name}</b>,</p>
+        <p style="margin:0 0 16px 0;font-size:13px;color:#3d4a5c;line-height:1.6;">
+          Thank you for your payment. Your DRISHTI subscription receipt is below.
+        </p>
+        <table style="width:100%;border-collapse:collapse;background:#f4f7fb;border:1px solid #d9e0ea;margin:0 0 16px 0;">
+          {table_rows}
+        </table>
+        <p style="margin:0;font-size:12px;color:#5b6b82;">
+          Your subscription is now active. You can view this receipt anytime under
+          <b>Plan &amp; credits</b> on your dashboard.
+        </p>
+        """,
+    )
+
+    try:
+        _send_message(
+            receiver_email,
+            f"DRISHTI Payment Receipt: {receipt.get('receipt_no') or ''}".strip(),
+            text_body,
+            html_body,
+        )
+        return True
+    except Exception as exc:
+        logger.warning("Receipt email to %s failed: %s", receiver_email, exc)
+        return False
