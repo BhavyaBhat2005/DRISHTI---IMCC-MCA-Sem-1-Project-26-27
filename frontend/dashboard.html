@@ -1,0 +1,169 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard | DRISHTI</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="dashboard" data-crumb="Dashboard">
+  <div class="app">
+
+    <!-- Sidebar (loaded from js/layout.js) -->
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <!-- Main Area -->
+    <div class="main">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="content">
+
+        <div class="page-header">
+          <div>
+            <div class="eyebrow">Assessment overview</div>
+            <h1>Dashboard</h1>
+            <p>Track your privacy posture. Prioritise what needs a closer look.</p>
+          </div>
+          <a href="new-assessment.html" class="btn btn-primary">New assessment</a>
+        </div>
+
+        <!-- Regulatory Source Filters -->
+        <form class="filters-line" id="dashboard-filter-form">
+          <div class="filters-inline">
+            <select name="framework" id="dashboard-framework-filter">
+              <option value="all">All frameworks</option>
+
+              <optgroup label="Regulatory Frameworks (Scored)">
+                <option value="DPDP">DPDP Act &amp; Rules</option>
+                <option value="IT_RULES">IT Act &amp; IT Rules</option>
+                <option value="CERT_IN">CERT-In Directions</option>
+              </optgroup>
+
+              <optgroup label="Regulatory Authorities">
+                <option value="MEITY">MeitY (Reference)</option>
+              </optgroup>
+
+              <optgroup label="Proposed Legislation">
+                <option value="DIGITAL_INDIA">Digital India (Proposed)</option>
+              </optgroup>
+            </select>
+
+            <select name="date_range" id="dashboard-date-filter">
+              <option value="all">All time</option>
+              <option value="30d">Last 30 days</option>
+              <option value="90d">Last 90 days</option>
+              <option value="1y">This year</option>
+            </select>
+          </div>
+          <span id="dash-updated">Waiting for data...</span>
+        </form>
+
+        <!-- Summary Cards -->
+        <section class="grid-4">
+          <div class="card stat">
+            <div class="label">Total assessments</div>
+            <div class="number" id="dash-total">0</div>
+            <div class="sub" id="dash-total-sub">Upload a policy to start</div>
+          </div>
+
+          <div class="card stat">
+            <div class="label">Average coverage</div>
+            <div class="number" id="dash-avg-coverage">0%</div>
+            <div class="sub" id="dash-avg-sub">No data yet</div>
+          </div>
+
+          <div class="card stat">
+            <div class="label">Pending manual review</div>
+            <div class="number" id="dash-manual">00</div>
+            <div class="sub" id="dash-manual-sub">Across 0 assessment(s)</div>
+          </div>
+
+          <div class="card stat">
+            <div class="label">Addressed findings</div>
+            <div class="number" id="dash-addressed">0</div>
+            <div class="sub" id="dash-addressed-sub">Of 0 identified checks</div>
+          </div>
+        </section>
+
+        <!-- Coverage Chart and Category Progress Bars -->
+        <section class="grid-2 mt-lg">
+          <div class="card chart">
+            <div class="card-head">
+              <h2>Assessment coverage over time</h2>
+              <span class="small muted">Recent assessments</span>
+            </div>
+
+            <p class="card-note">Percentage of applicable checks addressed</p>
+
+            <svg id="dash-chart" viewBox="0 0 600 220" role="img" aria-label="Assessment coverage over time">
+              <text x="300" y="115" fill="#5b6b82" font-size="14" text-anchor="middle">Upload a document or URL to plot coverage over time</text>
+            </svg>
+          </div>
+
+          <div class="card">
+            <h2 class="mb-md">Coverage by category</h2>
+
+            <div id="dash-categories">
+              <p class="muted">No category coverage yet. Upload a PDF/TXT or crawl a URL first.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3-Group Regulatory Scope Overview -->
+        <section class="grid-3 mt-lg">
+          <div class="card">
+            <div class="eyebrow">Regulatory Frameworks</div>
+            <h3>Enforceable Scoring</h3>
+            <p class="small muted">DPDP Act &amp; Rules &middot; IT Act &amp; IT Rules &middot; CERT-In Directions</p>
+          </div>
+          <div class="card">
+            <div class="eyebrow">Regulatory Authorities</div>
+            <h3>Reference Guidance</h3>
+            <p class="small muted">MeitY (GoI Email Policy, GuDApps)</p>
+          </div>
+          <div class="card">
+            <div class="eyebrow">Proposed Legislation</div>
+            <h3>Informational Watch-List</h3>
+            <p class="small muted">Digital India Programme</p>
+          </div>
+        </section>
+
+        <!-- Recent Assessments -->
+        <section class="card mt-lg">
+          <div class="card-head">
+            <h2>Recent assessments</h2>
+            <a href="assessment-history.html" class="small">View all history &rarr;</a>
+          </div>
+
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Assessment</th>
+                <th>Last updated</th>
+                <th>Status</th>
+                <th>Coverage</th>
+                <th></th>
+              </tr>
+            </thead>
+
+            <tbody id="dash-recent-body">
+              <tr><td colspan="5" class="muted">No assessments yet. Upload a privacy policy PDF or website URL to see results here.</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <div class="notice mt-lg">
+          AI-assisted analysis, not legal advice. Coverage reflects document evidence, not a certification of compliance.
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

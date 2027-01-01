@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assessment report | DRISHTI</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="assessment-report" data-crumb="Assessment Report">
+  <div class="app">
+
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <div class="main">
+      <header class="topbar" id="app-topbar"></header>
+
+      <main class="content">
+
+        <div class="page-header">
+          <div>
+            <div class="eyebrow" id="report-eyebrow">AI-assisted assessment</div>
+            <h1 id="report-title">Loading assessment...</h1>
+            <p id="report-subtitle">Fetching report data from Neon PostgreSQL...</p>
+          </div>
+          <div class="header-actions">
+            <a href="assessment-history.html" class="btn">Back to history</a>
+            <button type="button" id="report-delete-btn" class="btn hidden" style="color:#c0392b;">Delete</button>
+            <button type="button" id="report-download-source-btn" class="btn hidden">Source File &darr;</button>
+            <button type="button" id="report-download-pdf-btn" class="btn btn-primary">Download PDF &darr;</button>
+          </div>
+        </div>
+
+        <div id="report-email-banner" class="notice hidden mb-md"></div>
+
+        <!-- Overall Status Summary Counts -->
+        <section class="grid-4 mb-lg">
+          <div class="card stat"><div class="number mt-0" id="rep-addressed">0</div><span class="badge badge-addressed">Addressed</span></div>
+          <div class="card stat"><div class="number mt-0" id="rep-partial">0</div><span class="badge badge-partial">Partially Addressed</span></div>
+          <div class="card stat"><div class="number mt-0" id="rep-missing">0</div><span class="badge badge-missing">Not Identified</span></div>
+          <div class="card stat"><div class="number mt-0" id="rep-manual">0</div><span class="badge badge-manual">Requires Manual Review</span></div>
+        </section>
+
+        <!-- Per-Framework Breakdown -->
+        <section class="card mb-lg">
+          <div class="card-head">
+            <h2>Breakdown by Regulatory Framework</h2>
+            <span class="small muted">Only active enforceable Regulatory Frameworks contribute to compliance score</span>
+          </div>
+          <div id="report-frameworks-grid" class="grid-3 mt-sm">
+            <p class="muted">No framework breakdown available.</p>
+          </div>
+        </section>
+
+        <div class="grid-2">
+          <!-- Left Column: Report Content -->
+          <section class="card p-0">
+            <div class="viewer-head">
+              <b id="report-doc-label">Compliance Report</b>
+              <span id="report-coverage-pill">0% coverage</span>
+            </div>
+            <div class="viewer-body">
+              <article class="paper">
+                <div class="logo">
+                  <img src="assets/drishti_logo.png" alt="DRISHTI" class="logo-img">
+                </div>
+                <div class="eyebrow">Privacy &amp; regulatory assessment</div>
+                <h1 id="paper-title">Assessment Report</h1>
+                <p class="ref" id="paper-ref"></p>
+
+                <h2>01 &nbsp;Executive summary</h2>
+                <div class="coverage-box">
+                  <span class="big" id="paper-coverage">0%</span>
+                  <div>
+                    <strong class="text-navy" id="paper-overall-status">Pending</strong><br>
+                    <span class="small muted" id="paper-check-counts">0 checks evaluated</span>
+                  </div>
+                </div>
+
+                <h2>02 &nbsp;Findings &amp; supporting evidence</h2>
+                <div id="report-findings-list">
+                  <p class="muted">Loading findings...</p>
+                </div>
+
+                <h2>03 &nbsp;Scope &amp; limitations</h2>
+                <p class="muted" id="paper-scope">Findings are derived from your uploaded policy or crawled URL text mapped against active normative clauses in the DRISHTI database. This is not legal advice.</p>
+              </article>
+            </div>
+          </section>
+
+          <!-- Right Column: Metadata, Authorities, Proposed Legislation -->
+          <div class="stack">
+            <section class="card side-card">
+              <h2 class="mb-sm">Assessment details</h2>
+              <div class="kv"><small>Source</small><b id="det-source">—</b></div>
+              <div class="kv"><small>Source type</small><b id="det-type">—</b></div>
+              <div class="kv"><small>Frameworks evaluated</small><b id="det-frameworks">—</b></div>
+              <div class="kv"><small>Industry</small><b id="det-industry">—</b></div>
+              <div class="kv"><small>Assessment owner</small><b id="det-owner">—</b></div>
+              <div class="kv"><small>Email delivery</small><b id="det-email">—</b></div>
+            </section>
+
+            <section class="card">
+              <div class="eyebrow">Regulatory Authorities</div>
+              <h2>MeitY Reference Notes</h2>
+              <div id="report-authorities-box" class="small muted mt-xs">No authority notes attached.</div>
+            </section>
+
+            <section class="card">
+              <div class="eyebrow">Proposed Legislation</div>
+              <h2>Digital India Watch-List</h2>
+              <div id="report-proposed-box" class="small muted mt-xs">No proposed legislation notes attached.</div>
+            </section>
+
+            <section class="card steps-list">
+              <h2>Next steps</h2>
+              <div class="button-row mt-sm">
+                <a href="legal-consultation.html" class="btn">Consult legal advisor</a>
+                <a href="new-assessment.html" class="btn btn-primary">New assessment</a>
+              </div>
+            </section>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

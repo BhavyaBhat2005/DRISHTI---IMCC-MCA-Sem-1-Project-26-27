@@ -1,0 +1,267 @@
+{
+  "frameworks": {
+    "DPDP": {
+      "name": "DPDP Act & Rules",
+      "category_type": "regulatory_framework",
+      "display_order": 1,
+      "categories": [
+        "Consent & transparency",
+        "Data collection",
+        "Data sharing",
+        "Data subject rights",
+        "Security safeguards",
+        "Retention & deletion",
+        "Governance & accountability",
+        "Children's data",
+        "Cross-border data",
+        "General"
+      ],
+      "documents": [
+        {
+          "filename": "DPDP_Act_2023.pdf",
+          "name": "Digital Personal Data Protection Act, 2023",
+          "version_label": "Act, 2023",
+          "document_type": "act",
+          "load_as_regulation": true,
+          "parent": null,
+          "publication_date": "2023-08-11",
+          "effective_date": null,
+          "source_url": null
+        },
+        {
+          "filename": "DPDP_Rules_2025.pdf",
+          "name": "Digital Personal Data Protection Rules, 2025",
+          "version_label": "Rules, 2025",
+          "document_type": "rules",
+          "load_as_regulation": true,
+          "parent": "DPDP_Act_2023.pdf",
+          "publication_date": null,
+          "effective_date": null,
+          "source_url": null
+        },
+        {
+          "filename": "DPDP_Rules_2025_Corrigendum.pdf",
+          "name": "DPDP Rules, 2025 - Corrigendum",
+          "version_label": "Corrigendum, 2025",
+          "document_type": "corrigendum",
+          "load_as_regulation": false,
+          "parent": "DPDP_Rules_2025.pdf",
+          "publication_date": null,
+          "effective_date": null,
+          "source_url": null
+        },
+        {
+          "filename": "DPDP_Commencement_Notification_2025.pdf",
+          "name": "DPDP Commencement Notification, 2025",
+          "version_label": "Notification, 2025",
+          "document_type": "commencement_notification",
+          "load_as_regulation": false,
+          "parent": "DPDP_Act_2023.pdf",
+          "publication_date": null,
+          "effective_date": null,
+          "source_url": null
+        },
+        {
+          "filename": "DPDP_Removal_of_Difficulties_Order_2026.pdf",
+          "name": "DPDP Removal of Difficulties Order, 2026",
+          "version_label": "Order, 2026",
+          "document_type": "order",
+          "load_as_regulation": false,
+          "parent": "DPDP_Act_2023.pdf",
+          "publication_date": null,
+          "effective_date": null,
+          "source_url": null
+        },
+        {
+          "filename": "DPDP_Board_Establishment_2025.pdf",
+          "name": "DPDP Board Establishment Notification, 2025",
+          "version_label": "Board Establishment, 2025",
+          "document_type": "board_establishment",
+          "load_as_regulation": false,
+          "parent": "DPDP_Act_2023.pdf",
+          "publication_date": null,
+          "effective_date": null,
+          "source_url": null
+        },
+        {
+          "filename": "DPDP_Board_Membership_2025.pdf",
+          "name": "DPDP Board Membership Notification, 2025",
+          "version_label": "Board Membership, 2025",
+          "document_type": "board_membership",
+          "load_as_regulation": false,
+          "parent": "DPDP_Act_2023.pdf",
+          "publication_date": null,
+          "effective_date": null,
+          "source_url": null
+        }
+      ]
+    },
+    "IT_RULES": {
+      "name": "IT Act & IT Rules",
+      "category_type": "regulatory_framework",
+      "display_order": 2,
+      "categories": [
+        "Consent & transparency",
+        "Data collection",
+        "Data sharing",
+        "Data subject rights",
+        "Security safeguards",
+        "Retention & deletion",
+        "Governance & accountability",
+        "Intermediary due diligence",
+        "Grievance redressal",
+        "General"
+      ],
+      "documents": [
+        {
+          "filename": "Information-Technology-Act-2000.pdf",
+          "name": "Information Technology Act, 2000",
+          "version_label": "Act, 2000",
+          "document_type": "act",
+          "load_as_regulation": true,
+          "parent": null,
+          "publication_date": null,
+          "effective_date": null,
+          "source_url": null
+        },
+        {
+          "filename": "The Information Technology (Intermediary Guidelines and Digital Media Ethics Code).pdf",
+          "name": "IT (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021",
+          "version_label": "Rules, 2021",
+          "document_type": "rules",
+          "load_as_regulation": true,
+          "parent": "Information-Technology-Act-2000.pdf",
+          "publication_date": null,
+          "effective_date": null,
+          "source_url": null
+        },
+        {
+          "filename": "IT Rules amendment \u2013 22 October 2025.pdf",
+          "name": "IT Rules Amendment (22 October 2025)",
+          "version_label": "Amendment, Oct 2025",
+          "document_type": "amendment",
+          "load_as_regulation": false,
+          "parent": "The Information Technology (Intermediary Guidelines and Digital Media Ethics Code).pdf",
+          "publication_date": "2025-10-22",
+          "effective_date": null,
+          "source_url": null
+        },
+        {
+          "filename": "Corrigendum dated 26 February 2026 to the IT Rules amendments.pdf",
+          "name": "IT Rules Amendments Corrigendum (26 February 2026)",
+          "version_label": "Corrigendum, Feb 2026",
+          "document_type": "corrigendum",
+          "load_as_regulation": false,
+          "parent": "The Information Technology (Intermediary Guidelines and Digital Media Ethics Code).pdf",
+          "publication_date": "2026-02-26",
+          "effective_date": null,
+          "source_url": null
+        }
+      ]
+    },
+    "CERT_IN": {
+      "name": "CERT-In Directions",
+      "category_type": "regulatory_framework",
+      "display_order": 3,
+      "categories": [
+        "Security safeguards",
+        "Incident reporting",
+        "Retention & deletion",
+        "Governance & accountability",
+        "Data sharing",
+        "General"
+      ],
+      "documents": [
+        {
+          "filename": "CERT-In_Directions_70B_28.04.2022.pdf",
+          "name": "CERT-In Cyber Security Directions under Section 70B(6)",
+          "version_label": "Directions, 2022",
+          "document_type": "directions",
+          "load_as_regulation": true,
+          "parent": null,
+          "publication_date": "2022-04-28",
+          "effective_date": "2022-06-27",
+          "source_url": null
+        },
+        {
+          "filename": "CERT-In_directions_extension_MSMEs_and_validation_27.06.2022.pdf",
+          "name": "CERT-In Directions Extension (MSMEs & Validation)",
+          "version_label": "Extension, Jun 2022",
+          "document_type": "notification",
+          "load_as_regulation": false,
+          "parent": "CERT-In_Directions_70B_28.04.2022.pdf",
+          "publication_date": "2022-06-27",
+          "effective_date": null,
+          "source_url": null
+        },
+        {
+          "filename": "FAQs_on_CyberSecurityDirections_May2022.pdf",
+          "name": "FAQs on CERT-In Cyber Security Directions",
+          "version_label": "FAQs, May 2022",
+          "document_type": "faq",
+          "load_as_regulation": false,
+          "parent": "CERT-In_Directions_70B_28.04.2022.pdf",
+          "publication_date": "2022-05-18",
+          "effective_date": null,
+          "source_url": null
+        }
+      ]
+    },
+    "MEITY": {
+      "name": "MeitY",
+      "category_type": "regulatory_authority",
+      "display_order": 4,
+      "categories": [
+        "Governance & accountability",
+        "Security safeguards",
+        "General"
+      ],
+      "documents": [
+        {
+          "filename": "Email Policy of Government of India, 2024.pdf",
+          "name": "Email Policy of Government of India, 2024",
+          "version_label": "Policy, 2024",
+          "document_type": "authority_policy",
+          "load_as_regulation": false,
+          "parent": null,
+          "publication_date": null,
+          "effective_date": null,
+          "source_url": null
+        },
+        {
+          "filename": "Guidelines for Development of Applications (GuDApps).pdf",
+          "name": "Guidelines for Development of Applications (GuDApps)",
+          "version_label": "Guidelines",
+          "document_type": "authority_guideline",
+          "load_as_regulation": false,
+          "parent": null,
+          "publication_date": null,
+          "effective_date": null,
+          "source_url": null
+        }
+      ]
+    },
+    "DIGITAL_INDIA": {
+      "name": "Digital India",
+      "category_type": "proposed_legislation",
+      "display_order": 5,
+      "categories": [
+        "Governance & accountability",
+        "General"
+      ],
+      "documents": [
+        {
+          "filename": "Digital India Programme.pdf",
+          "name": "Digital India Programme Reference",
+          "version_label": "Programme",
+          "document_type": "proposed_reference",
+          "load_as_regulation": false,
+          "parent": null,
+          "publication_date": null,
+          "effective_date": null,
+          "source_url": null
+        }
+      ]
+    }
+  }
+}
