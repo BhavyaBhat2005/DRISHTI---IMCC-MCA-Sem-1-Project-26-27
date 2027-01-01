@@ -31,7 +31,9 @@ class SignupRequest(BaseModel):
     @field_validator("organisation")
     @classmethod
     def normalize_organisation(cls, value):
-        return _smart_title(value.strip()) if isinstance(value, str) else value
+        # Organisation names are stored exactly as entered — casing is meaningful
+        # (e.g. "iPhone", "eBay", "mcdonalds" may be stylised intentionally).
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("email")
     @classmethod
@@ -127,6 +129,25 @@ class ProfileUpdateRequest(BaseModel):
     organisation: Optional[str] = Field(default="", max_length=150)
     industry: Optional[str] = Field(default="", max_length=100)
     phone: Optional[str] = Field(default=None, max_length=20)
+    notification_prefs: Optional[dict] = None
+
+    @field_validator("phone")
+    @classmethod
+    def normalize_phone(cls, value):
+        """Accept Indian mobile numbers in common formats and store as +91XXXXXXXXXX."""
+        if value is None:
+            return value
+        digits = re.sub(r"\D", "", str(value))
+        if not digits:
+            return None
+        # Strip country code / trunk prefix
+        if digits.startswith("91") and len(digits) == 12:
+            digits = digits[2:]
+        elif digits.startswith("0") and len(digits) == 11:
+            digits = digits[1:]
+        if len(digits) != 10 or not re.match(r"^[6-9]\d{9}$", digits):
+            raise ValueError("Enter a valid 10-digit Indian mobile number (starting with 6-9)")
+        return "+91" + digits
 
     @field_validator("full_name")
     @classmethod
@@ -136,7 +157,10 @@ class ProfileUpdateRequest(BaseModel):
     @field_validator("organisation")
     @classmethod
     def normalize_organisation(cls, value):
-        return _smart_title(value.strip()) if isinstance(value, str) else value
+        # Keep organisation casing as entered by the user.
+        if value is None:
+            return value
+        return value.strip() if isinstance(value, str) else value
 
 
 class UrlAssessmentRequest(BaseModel):

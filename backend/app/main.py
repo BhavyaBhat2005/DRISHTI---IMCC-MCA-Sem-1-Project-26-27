@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 import psycopg
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 from app.ai_assistant import build_restricted_answer, rank_relevant_items
 from app.auth import create_access_token, decode_access_token, get_current_payload, require_role
@@ -25,7 +26,7 @@ from app.compliance_engine import (
     run_db_compliance_audit,
 )
 from app.database import get_connection
-from app.email_service import send_otp_email, send_report_email, send_welcome_email
+from app.email_service import send_otp_email, send_profile_update_email, send_report_email, send_welcome_email
 from app.pdf_extractor import (
     DocumentExtractionError,
     MAX_FILE_SIZE_BYTES,
@@ -210,7 +211,7 @@ def login(data: UserLoginRequest):
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(
                 """
-                SELECT user_id, full_name, email, organisation, industry, password_hash, role, is_active
+                SELECT user_id, full_name, email, phone, organisation, industry, password_hash, role, is_active
                 FROM users
                 WHERE email = %s AND role = %s
                 """,
@@ -247,6 +248,7 @@ def login(data: UserLoginRequest):
         "user_id": user["user_id"],
         "full_name": user["full_name"],
         "email": user["email"],
+        "phone": user.get("phone") or "",
         "organisation": user.get("organisation") or "",
         "industry": user.get("industry") or "",
         "role": user["role"],
@@ -374,7 +376,7 @@ def get_profile(payload: dict = Depends(get_current_payload)):
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(
                 """
-                SELECT user_id, full_name, email, phone, role, organisation, industry, created_at
+                SELECT user_id, full_name, email, phone, role, organisation, industry, notification_prefs, created_at
                 FROM users
                 WHERE user_id = %s
                 """,
@@ -391,6 +393,7 @@ def get_profile(payload: dict = Depends(get_current_payload)):
         "phone": user.get("phone") or "",
         "organisation": user.get("organisation") or "",
         "industry": user.get("industry") or "",
+        "notification_prefs": user.get("notification_prefs") or {},
         "role": user["role"],
         "created_at": user["created_at"].isoformat() if user.get("created_at") else None,
     }
@@ -402,8 +405,34 @@ def update_profile(
     payload: dict = Depends(get_current_payload),
 ):
     user_id = int(payload.get("sub"))
+    new_values = {
+        "full_name": data.full_name.strip(),
+        "organisation": (data.organisation or "").strip(),
+        "industry": (data.industry or "").strip(),
+        "phone": (data.phone or "").strip() or None,
+    }
+    labels = {
+        "full_name": "Full name",
+        "organisation": "Organisation",
+        "industry": "Industry",
+        "phone": "Phone number",
+    }
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT full_name, email, organisation, industry, phone, notification_prefs
+                FROM users
+                WHERE user_id = %s
+                """,
+                (user_id,),
+            )
+            before = cursor.fetchone()
+            prefs = (
+                data.notification_prefs
+                if data.notification_prefs is not None
+                else (before.get("notification_prefs") if before else {}) or {}
+            )
             cursor.execute(
                 """
                 UPDATE users
@@ -411,22 +440,52 @@ def update_profile(
                     organisation = %s,
                     industry = %s,
                     phone = %s,
+                    notification_prefs = %s,
                     updated_at = NOW()
                 WHERE user_id = %s
-                RETURNING user_id, full_name, email, phone, organisation, industry, role
+                RETURNING user_id, full_name, email, phone, organisation, industry, role, notification_prefs
                 """,
                 (
-                    data.full_name.strip(),
-                    (data.organisation or "").strip(),
-                    (data.industry or "").strip(),
-                    (data.phone or None),
+                    new_values["full_name"],
+                    new_values["organisation"],
+                    new_values["industry"],
+                    new_values["phone"],
+                    Jsonb(prefs),
                     user_id,
                 ),
             )
             updated = cursor.fetchone()
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
-    return {"message": "Profile updated successfully", "user": updated}
+
+    # Email the user a summary of what changed (never breaks the request)
+    if before:
+        changes = {}
+        for field, label in labels.items():
+            old_v = before.get(field) or ""
+            new_v = new_values[field] or ""
+            if str(old_v).strip() != str(new_v).strip():
+                changes[label] = (old_v, new_v)
+        old_prefs = before.get("notification_prefs") or {}
+        pref_labels = {
+            "notify_assessment_completed": "Assessment completed emails",
+            "notify_manual_review": "Manual review reminders",
+            "notify_consultations": "Consultation updates",
+            "notify_announcements": "Product announcements",
+        }
+        for pref_key, pref_label in pref_labels.items():
+            old_on = bool(old_prefs.get(pref_key))
+            new_on = bool(prefs.get(pref_key))
+            if old_on != new_on:
+                changes[pref_label] = ("On" if old_on else "Off", "On" if new_on else "Off")
+        if changes:
+            send_profile_update_email(
+                updated.get("email") or "",
+                updated.get("full_name") or "",
+                changes,
+            )
+
+    return {"message": "Profile updated successfully", "user": updated, "changes": list(changes.keys()) if before else []}
 
 
 @app.get("/frameworks")
